@@ -27,6 +27,7 @@ describe("LeaderboardDiscordGateway", () => {
         leaderboardService = {
             findMatchByMessage: vi.fn(),
             confirmMatch: vi.fn(),
+            forceConfirmMatch: vi.fn(),
             cancelMatch: vi.fn(),
             getRequiredParticipants: vi.fn(
                 (match: {
@@ -48,6 +49,7 @@ describe("LeaderboardDiscordGateway", () => {
             getGuildConfig: vi.fn().mockResolvedValue({
                 verifyEmoji: "✅",
                 rejectEmoji: "❌",
+                forceVerifyEmoji: "✍️",
             }),
         } as unknown as LeaderboardConfigService
 
@@ -224,6 +226,67 @@ describe("LeaderboardDiscordGateway", () => {
             ["w1", "l1"],
             expect.any(Function),
         )
+    })
+    it("force-verifies a pending match when an admin reacts with the force emoji", async () => {
+        const guild = guildWithAdmin(true)
+        const reaction = createMockReaction({ guild, emojiName: "✍️" })
+        const user = createMockUser({ id: "admin-1" })
+
+        vi.mocked(leaderboardService.findMatchByMessage).mockResolvedValue({
+            id: 1,
+            guildId: "g1",
+            messageId: "msg-1",
+        } as never)
+        vi.mocked(leaderboardService.forceConfirmMatch).mockResolvedValue({
+            id: 1,
+            status: MatchStatus.Verified,
+            winnerUserId: "w1",
+            loserUserId: "l1",
+        } as never)
+
+        await emitAsync(client, "messageReactionAdd", reaction, user)
+
+        expect(leaderboardService.forceConfirmMatch).toHaveBeenCalledWith(
+            "g1",
+            reaction.message.id,
+        )
+        expect(leaderboardService.confirmMatch).not.toHaveBeenCalled()
+        expect(presenter.refreshMatchMessage).toHaveBeenCalledWith(
+            reaction.message,
+            1,
+        )
+        expect(rolesAdapter.syncMembers).toHaveBeenCalledWith(
+            "g1",
+            ["w1", "l1"],
+            expect.any(Function),
+        )
+    })
+
+    it("ignores the force emoji reaction from a non-admin", async () => {
+        const guild = guildWithAdmin(false)
+        const reaction = createMockReaction({ guild, emojiName: "✍️" })
+        const user = createMockUser({ id: "l1" })
+
+        await emitAsync(client, "messageReactionAdd", reaction, user)
+
+        expect(leaderboardService.findMatchByMessage).not.toHaveBeenCalled()
+        expect(leaderboardService.forceConfirmMatch).not.toHaveBeenCalled()
+        expect(presenter.refreshMatchMessage).not.toHaveBeenCalled()
+        expect(rolesAdapter.syncMembers).not.toHaveBeenCalled()
+    })
+
+    it("skips the message when force verify finds no pending match", async () => {
+        const guild = guildWithAdmin(true)
+        const reaction = createMockReaction({ guild, emojiName: "✍️" })
+        const user = createMockUser({ id: "admin-1" })
+
+        vi.mocked(leaderboardService.findMatchByMessage).mockResolvedValue(null)
+
+        await emitAsync(client, "messageReactionAdd", reaction, user)
+
+        expect(leaderboardService.forceConfirmMatch).not.toHaveBeenCalled()
+        expect(presenter.refreshMatchMessage).not.toHaveBeenCalled()
+        expect(rolesAdapter.syncMembers).not.toHaveBeenCalled()
     })
 })
 

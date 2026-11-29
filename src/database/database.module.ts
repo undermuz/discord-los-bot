@@ -24,6 +24,7 @@ import { ImportEmojiToRolesFromDb21738291800000 } from "./migrations/17382918000
 import { SplitFormatAndSeries1738291900000 } from "./migrations/1738291900000-SplitFormatAndSeries.js"
 import { AddMatchCancellation1738292000000 } from "./migrations/1738292000000-AddMatchCancellation.js"
 import { AddStatsResetAt1738292100000 } from "./migrations/1738292100000-AddStatsResetAt.js"
+import { AddForceVerifyEmoji1738292200000 } from "./migrations/1738292200000-AddForceVerifyEmoji.js"
 
 const leaderboardEntities = [
     LeaderboardGuildConfig,
@@ -62,6 +63,7 @@ const leaderboardEntities = [
                     SplitFormatAndSeries1738291900000,
                     AddMatchCancellation1738292000000,
                     AddStatsResetAt1738292100000,
+                    AddForceVerifyEmoji1738292200000,
                 ],
                 migrationsRun: true,
                 synchronize: false,

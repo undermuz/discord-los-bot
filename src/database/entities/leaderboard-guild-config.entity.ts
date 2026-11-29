@@ -14,6 +14,9 @@ export class LeaderboardGuildConfig {
     @Column({ default: "❌" })
     rejectEmoji: string
 
+    @Column({ default: "✍️" })
+    forceVerifyEmoji: string
+
     @Column({ type: "varchar", nullable: true })
     calibrationRoleId: string | null
 

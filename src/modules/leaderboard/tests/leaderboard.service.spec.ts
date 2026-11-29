@@ -361,6 +361,67 @@ describe("LeaderboardService", () => {
         ).toBe(true)
     })
 
+    it("force-confirms a pending match and finalizes it", async () => {
+        matchRepository.findOne.mockResolvedValue({
+            id: 1,
+            guildId: "g1",
+            channelId: "c1",
+            messageId: "m1",
+            format: MatchFormat.OneVsOne,
+            seriesLength: SeriesLength.Bo3,
+            playerOnePartnerUserId: null,
+            playerTwoPartnerUserId: null,
+            registeredByUserId: "winner",
+            winnerUserId: "winner",
+            loserUserId: "loser",
+            winnerScore: 2,
+            loserScore: 1,
+            status: MatchStatus.Pending,
+        })
+        confirmationRepository.find.mockResolvedValue([
+            { discordUserId: "winner" },
+        ])
+        playerRatingRepository.findOne.mockResolvedValue(null)
+        playerRatingRepository.save.mockImplementation((entity) =>
+            Promise.resolve({
+                id: 1,
+                verifiedMatchCount: 0,
+                rating: 1000,
+                ...(Array.isArray(entity) ? entity[0] : entity),
+            }),
+        )
+        playerStateRepository.findOne.mockResolvedValue({
+            id: 1,
+            guildId: "g1",
+            discordUserId: "winner",
+            isFrozen: false,
+        })
+        matchRepository.find.mockResolvedValue([])
+        matchRepository.save.mockImplementation((entity) =>
+            Promise.resolve(entity),
+        )
+
+        const result = await service.forceConfirmMatch("g1", "m1")
+
+        expect(result?.status).toBe(MatchStatus.Verified)
+        expect(confirmationRepository.save).toHaveBeenCalledWith([
+            expect.objectContaining({
+                matchId: 1,
+                discordUserId: "loser",
+                autoConfirmed: true,
+            }),
+        ])
+    })
+
+    it("returns null when force-confirming a match without a pending match", async () => {
+        matchRepository.findOne.mockResolvedValue(null)
+
+        const result = await service.forceConfirmMatch("g1", "m1")
+
+        expect(result).toBeNull()
+        expect(confirmationRepository.save).not.toHaveBeenCalled()
+    })
+
     it("returns each side rating delta for the match message", async () => {
         matchRepository.findOne.mockResolvedValue({
             id: 5,

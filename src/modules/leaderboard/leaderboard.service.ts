@@ -189,6 +189,42 @@ export class LeaderboardService {
         return this.finalizeMatch(match.id)
     }
 
+    async forceConfirmMatch(
+        guildId: string,
+        messageId: string,
+    ): Promise<RatingMatch | null> {
+        const match = await this.findMatchByMessage(guildId, messageId)
+
+        if (!match) {
+            return null
+        }
+
+        const existing = await this.confirmationRepository.find({
+            where: { matchId: match.id },
+        })
+        const confirmedIds = new Set(
+            existing.map((confirmation) => confirmation.discordUserId),
+        )
+
+        const missing = this.getRequiredParticipants(match).filter(
+            (userId) => !confirmedIds.has(userId),
+        )
+
+        if (missing.length > 0) {
+            await this.confirmationRepository.save(
+                missing.map((discordUserId) =>
+                    this.confirmationRepository.create({
+                        matchId: match.id,
+                        discordUserId,
+                        autoConfirmed: true,
+                    }),
+                ),
+            )
+        }
+
+        return this.finalizeMatch(match.id)
+    }
+
     async finalizeMatch(matchId: number): Promise<RatingMatch> {
         const match = await this.matchRepository.findOne({
             where: { id: matchId },

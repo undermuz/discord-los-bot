@@ -10,6 +10,7 @@ import {
 import { DiscordService } from "../../../platforms/discord/discord.service.js"
 import { LeaderboardConfigService } from "../config.service.js"
 import { LeaderboardService } from "../leaderboard.service.js"
+import { LeaderboardGuildConfig } from "../../../database/entities/leaderboard-guild-config.entity.js"
 import { MatchStatus } from "../types.js"
 import { LeaderboardDiscordRoles } from "./roles.js"
 import { LeaderboardDiscordPresenter } from "./presenter.js"
@@ -70,12 +71,67 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
                 return
             }
 
+            if (emojiName === config.forceVerifyEmoji) {
+                await this.handleMatchForceVerify(
+                    guild,
+                    fetchedReaction,
+                    user.id,
+                    config,
+                )
+                return
+            }
+
             if (emojiName === config.verifyEmoji) {
                 await this.handleMatchVerify(guild, fetchedReaction, user.id)
             }
         } catch (error) {
             this.logger.error(error)
         }
+    }
+
+    private async handleMatchForceVerify(
+        guild: Guild,
+        reaction: MessageReaction | PartialMessageReaction,
+        userId: string,
+        config: LeaderboardGuildConfig,
+    ): Promise<void> {
+        if (!(await this.memberIsAdmin(guild, userId))) {
+            return
+        }
+
+        const match = await this.leaderboardService.findMatchByMessage(
+            guild.id,
+            reaction.message.id,
+        )
+
+        if (!match) {
+            return
+        }
+
+        const finalized = await this.leaderboardService.forceConfirmMatch(
+            guild.id,
+            reaction.message.id,
+        )
+
+        if (!finalized) {
+            return
+        }
+
+        await this.presenter.refreshMatchMessage(reaction.message, finalized.id)
+
+        if (finalized.status !== MatchStatus.Verified) {
+            return
+        }
+
+        await this.rolesAdapter.syncMembers(
+            guild.id,
+            this.leaderboardService.getRequiredParticipants(finalized),
+            (memberId) => guild.members.fetch(memberId),
+        )
+
+        this.logger.log(
+            `Match ${finalized.id} force-verified by admin ${userId} (${config.forceVerifyEmoji})`,
+        )
     }
 
     private async handleMatchVerify(
