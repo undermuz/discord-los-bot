@@ -288,6 +288,36 @@ describe("LeaderboardDiscordGateway", () => {
         expect(presenter.refreshMatchMessage).not.toHaveBeenCalled()
         expect(rolesAdapter.syncMembers).not.toHaveBeenCalled()
     })
+
+    it("force-verifies when the reaction uses a skin tone variant of the force emoji", async () => {
+        const guild = guildWithAdmin(true)
+        const reaction = createMockReaction({ guild, emojiName: "✍🏼" })
+        const user = createMockUser({ id: "admin-1" })
+
+        vi.mocked(leaderboardService.findMatchByMessage).mockResolvedValue({
+            id: 1,
+            guildId: "g1",
+            messageId: "msg-1",
+        } as never)
+        vi.mocked(leaderboardService.forceConfirmMatch).mockResolvedValue({
+            id: 1,
+            status: MatchStatus.Verified,
+            winnerUserId: "w1",
+            loserUserId: "l1",
+        } as never)
+
+        await emitAsync(client, "messageReactionAdd", reaction, user)
+
+        expect(leaderboardService.forceConfirmMatch).toHaveBeenCalledWith(
+            "g1",
+            reaction.message.id,
+        )
+        expect(presenter.refreshMatchMessage).toHaveBeenCalledWith(
+            reaction.message,
+            1,
+        )
+        expect(rolesAdapter.syncMembers).toHaveBeenCalled()
+    })
 })
 
 function guildWithAdmin(isAdmin: boolean) {

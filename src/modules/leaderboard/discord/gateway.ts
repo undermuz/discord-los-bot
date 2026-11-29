@@ -54,7 +54,7 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
                 return
             }
 
-            const emojiName = fetchedReaction.emoji.name
+            const emojiName = normalizeEmoji(fetchedReaction.emoji.name)
 
             if (!emojiName) {
                 return
@@ -66,12 +66,12 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
                 return
             }
 
-            if (emojiName === config.rejectEmoji) {
+            if (emojiName === normalizeEmoji(config.rejectEmoji)) {
                 await this.handleMatchReject(guild, fetchedReaction, user.id)
                 return
             }
 
-            if (emojiName === config.forceVerifyEmoji) {
+            if (emojiName === normalizeEmoji(config.forceVerifyEmoji)) {
                 await this.handleMatchForceVerify(
                     guild,
                     fetchedReaction,
@@ -81,7 +81,7 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
                 return
             }
 
-            if (emojiName === config.verifyEmoji) {
+            if (emojiName === normalizeEmoji(config.verifyEmoji)) {
                 await this.handleMatchVerify(guild, fetchedReaction, user.id)
             }
         } catch (error) {
@@ -232,4 +232,27 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
             return false
         }
     }
+}
+
+/**
+ * Strips skin tone modifiers (Unicode 8+) and variation selectors so that
+ * e.g. "✍🏼" matches the configured "✍️".
+ */
+export function normalizeEmoji(
+    emoji: string | null | undefined,
+): string | null {
+    if (!emoji) {
+        return null
+    }
+
+    let normalized = emoji.replace(
+        /[\u{1F3FB}-\u{1F3FF}]/gu,
+        "",
+    )
+
+    if (!normalized.includes("\u200d")) {
+        normalized = normalized.replace(/\uFE0F/g, "")
+    }
+
+    return normalized.length > 0 ? normalized : null
 }
