@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { Message, PartialMessage } from "discord.js"
 import { LeaderboardGuildConfig } from "../../../database/entities/leaderboard-guild-config.entity.js"
 import { RatingTierRole } from "../../../database/entities/rating-tier-role.entity.js"
@@ -20,6 +20,8 @@ export type MatchDisplayData = Awaited<
 
 @Injectable()
 export class LeaderboardDiscordPresenter {
+    private readonly logger = new Logger(LeaderboardDiscordPresenter.name)
+
     constructor(private readonly leaderboardService: LeaderboardService) {}
 
     async buildMatchMessageContent(matchId: number): Promise<string> {
@@ -147,6 +149,9 @@ export class LeaderboardDiscordPresenter {
         const fetched = message.partial ? await message.fetch() : message
 
         if (!fetched.editable) {
+            this.logger.warn(
+                `Skip refreshing match ${matchId}: message ${fetched.id} is not editable`,
+            )
             return
         }
 

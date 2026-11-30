@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { MatchStatus } from "../../types.js"
 import { LeaderboardDiscordPresenter } from "../presenter.js"
+import { LeaderboardService } from "../../leaderboard.service.js"
 
 describe("LeaderboardDiscordPresenter", () => {
     const presenter = new LeaderboardDiscordPresenter({} as never)
@@ -358,5 +359,71 @@ describe("LeaderboardDiscordPresenter", () => {
 
         expect(content).toContain("**Последние матчи**")
         expect(content).toContain("Нет матчей.")
+    })
+
+    describe("refreshMatchMessage", () => {
+        let service: { getMatchDisplayData: ReturnType<typeof vi.fn> }
+        let refreshingPresenter: LeaderboardDiscordPresenter
+
+        beforeEach(() => {
+            service = {
+                getMatchDisplayData: vi.fn().mockResolvedValue({
+                    match: {
+                        id: 125,
+                        format: "1x1",
+                        seriesLength: "Bo1",
+                        winnerUserId: "w1",
+                        loserUserId: "l1",
+                        winnerPartnerUserId: null,
+                        loserPartnerUserId: null,
+                        winnerScore: 1,
+                        loserScore: 0,
+                        status: MatchStatus.Verified,
+                        verifiedAt: new Date(),
+                    },
+                    config: { verifyEmoji: "✅" },
+                    winnerRating: 1000,
+                    loserRating: 1000,
+                    winnerDelta: 14.6,
+                    loserDelta: -14.6,
+                    confirmations: [],
+                    pendingUsers: [],
+                    rounds: [],
+                }),
+            }
+            refreshingPresenter = new LeaderboardDiscordPresenter(
+                service as unknown as LeaderboardService,
+            )
+        })
+
+        it("edits an editable message", async () => {
+            const edit = vi.fn().mockResolvedValue(undefined)
+            const message = {
+                id: "msg-1",
+                partial: false,
+                editable: true,
+                edit,
+            }
+
+            await refreshingPresenter.refreshMatchMessage(message as never, 125)
+
+            expect(edit).toHaveBeenCalledOnce()
+            expect(service.getMatchDisplayData).toHaveBeenCalledWith(125)
+        })
+
+        it("logs and skips edit when the message is not editable", async () => {
+            const edit = vi.fn()
+            const message = {
+                id: "msg-1",
+                partial: false,
+                editable: false,
+                edit,
+            }
+
+            await refreshingPresenter.refreshMatchMessage(message as never, 125)
+
+            expect(edit).not.toHaveBeenCalled()
+            expect(service.getMatchDisplayData).not.toHaveBeenCalled()
+        })
     })
 })

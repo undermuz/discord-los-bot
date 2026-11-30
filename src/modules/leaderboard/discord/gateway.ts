@@ -1,7 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import {
     Guild,
+    Message,
     MessageReaction,
+    PartialMessage,
     PartialMessageReaction,
     PartialUser,
     PermissionFlagsBits,
@@ -117,7 +119,7 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
             return
         }
 
-        await this.presenter.refreshMatchMessage(reaction.message, finalized.id)
+        await this.refreshMatchMessageSafely(reaction.message, finalized.id)
 
         if (finalized.status !== MatchStatus.Verified) {
             return
@@ -158,7 +160,7 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
             return
         }
 
-        await this.presenter.refreshMatchMessage(reaction.message, finalized.id)
+        await this.refreshMatchMessageSafely(reaction.message, finalized.id)
 
         if (finalized.status !== MatchStatus.Verified) {
             return
@@ -189,7 +191,7 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
             return
         }
 
-        await this.presenter.refreshMatchMessage(
+        await this.refreshMatchMessageSafely(
             reaction.message,
             cancelled.match.id,
         )
@@ -208,6 +210,22 @@ export class LeaderboardDiscordGateway implements OnModuleInit {
             `Match ${cancelled.match.id} cancelled by ${userId}` +
                 (cancelled.ratingReverted ? " with rating rollback" : ""),
         )
+    }
+
+    private async refreshMatchMessageSafely(
+        message: Message | PartialMessage,
+        matchId: number,
+    ): Promise<void> {
+        try {
+            await this.presenter.refreshMatchMessage(message, matchId)
+        } catch (error) {
+            const reason =
+                error instanceof Error ? error.message : "unknown error"
+
+            this.logger.error(
+                `Failed to refresh match ${matchId} message ${message.id}: ${reason}`,
+            )
+        }
     }
 
     private async memberIsAdmin(
