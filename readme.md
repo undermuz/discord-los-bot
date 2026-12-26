@@ -80,6 +80,42 @@ Discord UI — в `modules/<feature>/discord/` (parse → service → present).
 - Верификация — реакция на сообщение о матче
   (`GuildMessageReactions` + partials).
 
+## CLI
+
+Административный CLI по локальной базе (commander, запуск через
+`src/cli.ts` → `CliAppModule`):
+
+```bash
+pnpm run build          # один раз, если dist/ нет или устарел
+pnpm run cli -- <команда> [опции]
+```
+
+Глобальный флаг `--yes` пропускает подтверждения. Команды, помеченные
+**(подтв.)**, спрашивают подтверждение перед выполнением (кроме случая
+`--yes`). `*` — обязательная опция.
+
+| Команда | Описание | Опции |
+|---------|----------|-------|
+| `guild list` | Все настроенные гильдии и их конфигурация; с `--guild` — одна гильдия | `--guild <id>` |
+| `guild top` | Топ гильдии | `--guild <id>`\*, `--size <n>` (по умолчанию 10) |
+| `guild player show` | Сводка игрока | `--guild <id>`\*, `--player <id>`\* |
+| `guild player rating adjust` **(подтв.)** | Изменить рейтинг | `--guild <id>`\*, `--player <id>`\*, `--delta <n>`\*, `--format <format>` (без — все форматы) |
+| `guild player rating reset` **(подтв.)** | Сбросить рейтинг | `--guild <id>`\*, `--player <id>`\*, `--rating <n>` (по умолчанию начальный) |
+| `guild player stats reset` **(подтв.)** | Сбросить статистику | `--guild <id>`\*, `--player <id>`\*, `--reset-calibration` (сбросить и историю калибровки) |
+| `guild player freeze` **(подтв.)** | Заморозить игрока (ре-калибровка) | `--guild <id>`\*, `--player <id>`\* |
+| `guild match list` | Матчи гильдии | `--guild <id>`\*, `--player <id>`, `--status <status>` (`pending`, `verified`, `cancelled`), `--limit <n>` (по умолчанию 10) |
+| `guild match show` | Детали матча по id | `--id <n>`\* |
+| `guild match refresh` **(подтв.)** | Обновить сообщения матчей в Discord | `--guild <id>`\*, `--matches <ids>`\* (id матчей или сообщений, через запятую) |
+| `guild setup formats` **(подтв.)** | Фаворитные форматы гильдии | `--guild <id>`\*, `--formats <list>`\* (через запятую, напр. `1x1,2x2`) |
+| `guild setup special-roles` **(подтв.)** | Роли калибровки и заморозки | `--guild <id>`\*, `--calibration-role <id>`\*, `--freeze-role <id>`\* |
+| `guild setup tier-role` **(подтв.)** | Сопоставить тир с ролью Discord | `--guild <id>`\*, `--tier <name>`\*, `--role <id>`\* |
+| `guild cache reset` | Перезагрузить кэш карт и героев (в рамках процесса CLI) | — |
+
+Команды `rating adjust`, `rating reset`, `stats reset`, `freeze` и
+`match refresh` после изменения данных синхронизируют роли в Discord
+(нужен валидный `DISCORD_TOKEN`; при сбое логина синхронизация
+пропускается с сообщением).
+
 ## Добавление нового модуля
 
 1. `src/modules/<name>/` — сервис, модуль, типы.
