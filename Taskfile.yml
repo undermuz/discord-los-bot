@@ -1,0 +1,206 @@
+version: '3'
+
+# Deploy settings (host/user/remote dir) live in a gitignored .deploy.env
+# file, not in the repo. On Windows Git Bash, also keep
+# MSYS2_ARG_CONV_EXCL="*" so /home/... remote paths are not mangled.
+dotenv:
+  - .deploy.env
+
+env:
+  MSYS2_ARG_CONV_EXCL: "*"
+
+vars:
+  IMAGE: discord-los-bot
+  IMAGE_TAG: latest
+  ARTIFACT: artifacts/discord-los-bot.tar.gz
+  # Host, user and remote dir come from the environment only — no real
+  # hosts are stored in the repo. Set them before deploy, e.g.:
+  #   export DEPLOY_HOST=your-host DEPLOY_USER=your-user DEPLOY_REMOTE_DIR=/path/to/discord-los-bot
+  DEPLOY_SSH_KEY: '{{ default ".deploy/id_ed25519_deploy" .DEPLOY_SSH_KEY }}'
+  DEPLOY_REMOTE_TAR: '{{ .DEPLOY_REMOTE_DIR }}/artifacts/discord-los-bot.tar.gz'
+  DEPLOY_REMOTE_COMPOSE: '{{ .DEPLOY_REMOTE_DIR }}/docker-compose.prod.yml'
+  DEPLOY_REMOTE_SCRIPT: '{{ .DEPLOY_REMOTE_DIR }}/deploy/remote-deploy.sh'
+  REMOTE_DB: '{{ .DEPLOY_HOST }}:{{ .DEPLOY_REMOTE_DIR }}/data/bot.sqlite'
+  LOCAL_DB: 'data/{{ .DEPLOY_HOST }}_bot.sqlite'
+  REMOTE_HEROES: '{{ .DEPLOY_HOST }}:{{ .DEPLOY_REMOTE_DIR }}/data/heroes.json'
+  REMOTE_MAPS: '{{ .DEPLOY_HOST }}:{{ .DEPLOY_REMOTE_DIR }}/data/maps.json'
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+
+  preflight:
+    desc: Check Docker, deploy key and deploy host (docker, compose, .env on host)
+    preconditions:
+      - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_USER }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
+        msg: "Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_REMOTE_DIR in the environment before running this task"
+    cmds:
+      - docker info > /dev/null
+      - docker compose version
+      - test -f "{{ .DEPLOY_SSH_KEY }}"
+      - >-
+        ssh -i "{{ .DEPLOY_SSH_KEY }}" -o BatchMode=yes -o IdentitiesOnly=yes
+        -o ConnectTimeout=10 {{ .DEPLOY_HOST }}
+        "docker --version && docker compose version && test -f {{ .DEPLOY_REMOTE_DIR }}/.env"
+
+  test:
+    desc: Run Vitest test suite
+    cmds:
+      - pnpm test
+
+  lint:
+    desc: Run ESLint without --fix and validate Taskfile against its schema
+    cmds:
+      - pnpm exec eslint "{src,apps,libs,test}/**/*.ts"
+      - node scripts/validate-taskfile.mjs
+
+  build:
+    desc: Build Docker image discord-los-bot:latest
+    cmds:
+      - docker build --tag {{ .IMAGE }}:{{ .IMAGE_TAG }} .
+
+  smoke:
+    desc: Boot smoke test — load the compiled app module chain in the built image
+    cmds:
+      - >-
+        docker run --rm --entrypoint node {{ .IMAGE }}:{{ .IMAGE_TAG }}
+        -e "require('/app/dist/app.module.js'); console.log('smoke OK')"
+
+  save:
+    desc: Save Docker image to artifacts/discord-los-bot.tar.gz (gzip-compressed)
+    set:
+      - pipefail
+    cmds:
+      - mkdir -p artifacts
+      - docker save {{ .IMAGE }}:{{ .IMAGE_TAG }} | gzip > {{ .ARTIFACT }}
+      - test -s {{ .ARTIFACT }}
+
+  upload:
+    desc: Upload image tar, docker-compose.prod.yml and remote-deploy.sh to the deploy host via scp
+    preconditions:
+      - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_USER }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
+        msg: "Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_REMOTE_DIR in the environment before running this task"
+    cmds:
+      - >-
+        ssh -i "{{ .DEPLOY_SSH_KEY }}" -o BatchMode=yes -o IdentitiesOnly=yes
+        -o ConnectTimeout=10 {{ .DEPLOY_HOST }}
+        "mkdir -p {{ .DEPLOY_REMOTE_DIR }}/artifacts {{ .DEPLOY_REMOTE_DIR }}/deploy"
+      - >-
+        scp -i "{{ .DEPLOY_SSH_KEY }}" -o BatchMode=yes -o IdentitiesOnly=yes
+        -o ConnectTimeout=10 {{ .ARTIFACT }} {{ .DEPLOY_HOST }}:{{ .DEPLOY_REMOTE_TAR }}
+      - >-
+        scp -i "{{ .DEPLOY_SSH_KEY }}" -o BatchMode=yes -o IdentitiesOnly=yes
+        -o ConnectTimeout=10 docker-compose.prod.yml
+        {{ .DEPLOY_HOST }}:{{ .DEPLOY_REMOTE_COMPOSE }}
+      - >-
+        scp -i "{{ .DEPLOY_SSH_KEY }}" -o BatchMode=yes -o IdentitiesOnly=yes
+        -o ConnectTimeout=10 deploy/remote-deploy.sh
+        {{ .DEPLOY_HOST }}:{{ .DEPLOY_REMOTE_SCRIPT }}
+
+  remote:
+    desc: Run remote-deploy.sh on the deploy host (docker load + docker compose up)
+    preconditions:
+      - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_USER }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
+        msg: "Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_REMOTE_DIR in the environment before running this task"
+    cmds:
+      - >-
+        ssh -i "{{ .DEPLOY_SSH_KEY }}" -o BatchMode=yes -o IdentitiesOnly=yes
+        -o ConnectTimeout=10 {{ .DEPLOY_HOST }}
+        "bash {{ .DEPLOY_REMOTE_SCRIPT }} {{ .DEPLOY_REMOTE_TAR }} {{ .DEPLOY_REMOTE_COMPOSE }}"
+
+  deploy:
+    desc: "Full pipeline: preflight, test, lint, build, smoke, save, upload, upload:assets, remote deploy"
+    cmds:
+      - task: preflight
+      - task: test
+      - task: lint
+      - task: build
+      - task: smoke
+      - task: save
+      - task: upload
+      - task: upload:assets
+      - task: remote
+
+  verify:
+    desc: "Local only: build, save, docker load, inspect and boot smoke (no app start)"
+    cmds:
+      - task: build
+      - task: save
+      - docker load -i {{ .ARTIFACT }}
+      - docker image inspect {{ .IMAGE }}:{{ .IMAGE_TAG }} > /dev/null
+      - task: smoke
+
+  clean:
+    desc: Remove local artifacts/*.tar*
+    cmds:
+      - rm -f artifacts/*.tar*
+
+  keygen:
+    desc: Generate deploy SSH key in .deploy/ (gitignored)
+    cmds:
+      - mkdir -p .deploy
+      - ssh-keygen -t ed25519 -f "{{ .DEPLOY_SSH_KEY }}" -C discord-los-bot-deploy
+      - echo "Public key {{ .DEPLOY_SSH_KEY }}.pub"
+      - echo "Copy to deploy host ssh-copy-id -i {{ .DEPLOY_SSH_KEY }}.pub {{ .DEPLOY_USER }}@{{ .DEPLOY_HOST }}"
+
+  'deploy:discord-commands':
+    desc: Register slash commands with the Discord API
+    cmds:
+      - pnpm exec ts-node -r dotenv/config scripts/deploy-discord-commands.ts
+
+  'migration:import-v1-db':
+    desc: One-off import of v1 lowdb data into the SQLite database
+    cmds:
+      - pnpm exec ts-node -r dotenv/config scripts/import-v1-db.ts
+
+  'explain:match':
+    desc: "Print rating formula for one match: task explain:match -- <matchId> [path/to/bot.sqlite]"
+    cmds:
+      - node -r ./scripts/register-ts-ext.cjs scripts/explain-match-rating.ts {{ .CLI_ARGS }}
+
+  'download:db':
+    desc: Download server bot.sqlite to data/<host>_bot.sqlite
+    preconditions:
+      - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
+        msg: "Set DEPLOY_HOST and DEPLOY_REMOTE_DIR in .deploy.env before running this task"
+    cmds:
+      - scp {{ .REMOTE_DB }} {{ .LOCAL_DB }}
+
+  'upload:db':
+    desc: Upload data/<host>_bot.sqlite to the server
+    prompt: "Are you sure you want to upload the database to the server? [y/N]"
+    preconditions:
+      - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
+        msg: "Set DEPLOY_HOST and DEPLOY_REMOTE_DIR in .deploy.env before running this task"
+    cmds:
+      - scp {{ .LOCAL_DB }} {{ .REMOTE_DB }}
+
+  'upload:heroes':
+    desc: Upload data/heroes.json to the server (only if changed)
+    sources:
+      - ./data/heroes.json
+    method: checksum
+    preconditions:
+      - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
+        msg: "Set DEPLOY_HOST and DEPLOY_REMOTE_DIR in .deploy.env before running this task"
+    cmds:
+      - scp ./data/heroes.json {{ .REMOTE_HEROES }}
+
+  'upload:maps':
+    desc: Upload data/maps.json to the server (only if changed)
+    sources:
+      - ./data/maps.json
+    method: checksum
+    preconditions:
+      - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
+        msg: "Set DEPLOY_HOST and DEPLOY_REMOTE_DIR in .deploy.env before running this task"
+    cmds:
+      - scp ./data/maps.json {{ .REMOTE_MAPS }}
+
+  'upload:assets':
+    desc: Upload heroes.json and maps.json to the server
+    cmds:
+      - task: upload:heroes
+      - task: upload:maps

@@ -1,38 +1,164 @@
-# Bot for League of Sweat
+# discord-los-bot
 
-## Commands
+Discord-бот: онбординг (эмодзи → роль), `/roll`, `/rolls`, `/roll-channel`,
+рейтинговые матчи (Bo1–Bo5, тиры, топ). NestJS 11, TypeScript, SQLite,
+discord.js v14, Vitest.
 
-1. `/roll [cap=100]` - Get random number from 0 to cap (default 100)
-2. `/rolls @user1 @user 2 [@userN]` - Rolling provided users by roll command, amount of users should be from 2 to 25
+## Локальная разработка
 
-## Adding the bot to your discord-server
+```bash
+pnpm install
+cp .env.example .env
+pnpm run start:dev
+pnpm run test
+pnpm run lint
+task deploy:discord-commands
+```
 
-Open this link and follow the steps to add it to your desired server:
+## Архитектура
 
-Permissions: 1421420522566
+Feature-based layout:
 
-<!-- `https://discord.com/api/oauth2/authorize?client_id=<YOUR_APP_ID>&permissions=2147665984&scope=bot%20applications.commands` -->
-`https://discord.com/api/oauth2/authorize?client_id=<YOUR_APP_ID>&permissions=1421420522566&scope=bot%20applications.commands`
+```
+src/
+  modules/<feature>/     # бизнес-логика + feature-модуль
+    *.service.ts         # доменные сервисы (без discord.js)
+    discord/             # Discord-адаптеры: команды, gateway, presenter
+  platforms/
+    discord/             # общий Discord-клиент и маршрутизация команд
+    telegram/            # Telegram-сервис (заглушка)
+  database/
+    entities/            # TypeORM-сущности
+    migrations/          # миграции (migrationsRun: true, synchronize: false)
+  config/                # конфигурация Nest
+scripts/
+  deploy-discord-commands.ts   # регистрация slash-команд в Discord API
+```
 
-That's it.
+Доменная логика живёт в `modules/<feature>/*.service.ts`,
+Discord UI — в `modules/<feature>/discord/` (parse → service → present).
+Новая slash-команда требует и регистрацию хендлера
+(`*.discord.commands.ts`, `onModuleInit`), и определение в
+`scripts/deploy-discord-commands.ts`, затем `task deploy:discord-commands`.
+Импорты — ESM + NodeNext: относительные пути с расширением `.js`.
 
-## Install bot-backend to the server
+### Модули
 
-1. Clone this repo to your server
-2. Run npm i
-3. Create file `.env` and put values for DISCORD_TOKEN and APP_ID
-4. Copy discord-los-bot.service file to `/lib/systemd/system/`
-5. Execute `sudo systemctl daemon-reload`
-6. Execute `sudo systemctl start discord-los-bot`
-7. Execute `sudo systemctl enable discord-los-bot`
+| Модуль | Назначение |
+|--------|------------|
+| `onboarding` | Правила эмодзи → роль, обработчики реакций |
+| `rolling` | `/roll`, `/rolls`, `/roll-channel` |
+| `leaderboard` | Рейтинговые матчи Bo1–Bo5 с раундами, тиры, топ, админ-настройка |
 
-## Diagnostic
+## Переменные окружения
 
-1. Show logs: `sudo journalctl -u discord-los-bot`
-2. Restart: `systemctl restart discord-los-bot`
-3. Show current status: `systemctl status discord-los-bot`
+Копировать из `.env.example`:
 
-## TODO
+| Переменная | Назначение |
+|------------|------------|
+| `DISCORD_TOKEN` | Токен бота |
+| `DISCORD_APP_ID` или `APP_ID` | Application ID для регистрации slash-команд |
+| `DB_PATH` | Путь к SQLite (по умолчанию `./data/bot.sqlite`) |
+| `TELEGRAM_BOT_TOKEN` | Опционально; пустой — Telegram отключён |
+| `SPECIAL_USERNAMES`, `SPECIAL_FLAGS` | Пасхалки модуля rolling |
 
-1. ✅ Add rolls-channel
-1. Убирать все роли при снятии лайка
+## Настройка Discord-бота
+
+1. В Developer Portal включить **Server Members Intent**.
+2. Роль бота должна быть **выше** управляемых рейтинговых ролей
+   и иметь разрешение **Manage Roles**.
+
+## Leaderboard
+
+- Серия матча — `RatingMatch` + дочерние `RatingMatchRound`
+  (карта и победитель раунда в каждой строке).
+- Результат серии вычисляется `LeaderboardSeriesService` —
+  победителя/проигравшего из Discord для многораундовых форматов
+  не принимать.
+- Рейтинг применяется один раз за верифицированную серию
+  через `LeaderboardRatingService` (пока заглушка ±1).
+- Верификация — реакция на сообщение о матче
+  (`GuildMessageReactions` + partials).
+
+## Добавление нового модуля
+
+1. `src/modules/<name>/` — сервис, модуль, типы.
+2. `discord/<name>.discord.commands.ts` (+ gateway/presenter при необходимости).
+3. Зарегистрировать модуль в `src/app.module.ts`.
+4. При необходимости — сущности и миграция.
+5. Vitest-спецификации для сервисов и Discord-адаптеров.
+6. Slash-команды — в deploy-скрипт и `task deploy:discord-commands`.
+
+## Развёртывание
+
+Локально: `test → lint → docker build → smoke → docker save → scp`.
+На сервере: `docker load → docker compose up -d --no-build --pull never`.
+Требуются Docker + Compose v2 на сервере и go-task локально.
+
+### Настройки
+
+Создать `.deploy.env` (в `.gitignore`):
+
+```ini
+DEPLOY_HOST=your-host
+DEPLOY_USER=your-user
+DEPLOY_REMOTE_DIR=/path/to/discord-los-bot
+```
+
+`DEPLOY_HOST` — `Host`-алиас из `~/.ssh/config` или hostname.
+
+### Ключ
+
+```bash
+task keygen
+ssh-copy-id -i .deploy/id_ed25519_deploy.pub "$DEPLOY_USER@$DEPLOY_HOST"
+```
+
+### Подготовка сервера
+
+```bash
+sudo usermod -aG docker "$DEPLOY_USER"   # затем перелогиниться
+mkdir -p "$DEPLOY_REMOTE_DIR/data"
+```
+
+Создать `.env` на сервере по образцу `.env.example`
+(`DB_PATH=/app/data/bot.sqlite`).
+
+### Деплой
+
+```bash
+task deploy
+```
+
+Шаги: `preflight → test → lint → build → smoke → save → upload → upload:assets → remote`.
+
+### Структура на сервере
+
+После деплоя в `$DEPLOY_REMOTE_DIR`:
+
+```
+$DEPLOY_REMOTE_DIR/
+├── .env                    # создаётся вручную, деплой его не трогает
+├── docker-compose.prod.yml # загружается при каждом деплое
+├── artifacts/              # пустая: tar удаляется после docker load
+├── deploy/
+│   └── remote-deploy.sh    # загружается при каждом деплое
+└── data/
+    └── bot.sqlite          # создаёт контейнер (volume ./data:/app/data)
+```
+
+Исходники, `Dockerfile` и `.deploy/` на сервер не попадают.
+`data/heroes.json` и `data/maps.json` загружаются в `deploy`
+(только если изменились — по checksum go-task) или отдельно
+через `task upload:assets`.
+
+### Прочее
+
+```bash
+task verify       # локально: build → save → docker load → inspect → smoke
+task smoke        # смоук-тест образа: загрузка dist/app.module.js в контейнере
+task clean        # удалить artifacts/*.tar*
+task download:db  # скачать серверный bot.sqlite в data/<host>_bot.sqlite
+task upload:db    # загрузить data/<host>_bot.sqlite (спрашивает подтверждение)
+task upload:assets  # загрузить data/heroes.json и data/maps.json
+```

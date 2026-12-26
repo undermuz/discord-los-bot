@@ -1,0 +1,6 @@
+# pnpm >= 10.4 reads settings from this file even without workspace packages.
+# Dependencies allowed to run postinstall/build scripts (pnpm 10 blocks them
+# by default). better-sqlite3 needs its native binding; @swc/core validates it.
+onlyBuiltDependencies:
+  - '@swc/core'
+  - better-sqlite3

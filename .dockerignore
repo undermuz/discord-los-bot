@@ -1,0 +1,17 @@
+node_modules
+dist
+*.tsbuildinfo
+coverage
+data
+.env
+.git
+.cursor
+v1
+**/*.spec.ts
+test
+.deploy
+artifacts
+Taskfile.yml
+docker-compose.prod.yml
+*.tar
+*.tar.gz
