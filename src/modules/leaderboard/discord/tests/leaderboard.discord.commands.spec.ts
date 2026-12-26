@@ -11,8 +11,10 @@ import {
 } from "../../../../platforms/discord/discord.service.js"
 import { LeaderboardCatalogService } from "../../catalog.service.js"
 import { LeaderboardConfigService } from "../../config.service.js"
+import { LeaderboardAdminService } from "../../leaderboard.service.admin.js"
 import { LeaderboardService } from "../../leaderboard.service.js"
 import { MatchFormat, MatchStatus, SeriesLength } from "../../types.js"
+import { LeaderboardAdminDiscordCommands } from "../commands.admin.js"
 import { LeaderboardDiscordCommands } from "../commands.js"
 import { LeaderboardDiscordPresenter } from "../presenter.js"
 import { LeaderboardDiscordRoles } from "../roles.js"
@@ -20,6 +22,7 @@ import { LeaderboardDiscordRoles } from "../roles.js"
 describe("LeaderboardDiscordCommands", () => {
     let handlers: Map<string, DiscordCommandHandler>
     let leaderboardService: LeaderboardService
+    let leaderboardAdminService: LeaderboardAdminService
     let configService: LeaderboardConfigService
     let catalogService: LeaderboardCatalogService
     let rolesAdapter: { syncMembers: ReturnType<typeof vi.fn> }
@@ -57,11 +60,6 @@ describe("LeaderboardDiscordCommands", () => {
             finalizeMatch: vi.fn(),
             findMatchByMessageAnyStatus: vi.fn().mockResolvedValue(null),
             getRecentMatches: vi.fn().mockResolvedValue([]),
-            adjustPlayerRating: vi.fn().mockResolvedValue({
-                delta: 25,
-                formatRatings: [{ format: MatchFormat.OneVsOne, rating: 1025 }],
-                mainRating: 1025,
-            }),
             getTopPlayers: vi.fn().mockResolvedValue([
                 {
                     discordUserId: "w1",
@@ -71,6 +69,17 @@ describe("LeaderboardDiscordCommands", () => {
                 },
             ]),
         } as unknown as LeaderboardService
+
+        leaderboardAdminService = {
+            adjustPlayerRating: vi.fn().mockResolvedValue({
+                delta: 25,
+                formatRatings: [{ format: MatchFormat.OneVsOne, rating: 1025 }],
+                mainRating: 1025,
+            }),
+            resetPlayerRating: vi.fn(),
+            resetPlayerStats: vi.fn(),
+            freezeInactivePlayer: vi.fn(),
+        } as unknown as LeaderboardAdminService
 
         configService = {
             getOrCreateGuildConfig: vi.fn().mockResolvedValue({
@@ -113,15 +122,26 @@ describe("LeaderboardDiscordCommands", () => {
             registerAutocomplete: vi.fn(),
         } as unknown as DiscordService
 
+        const presenter = new LeaderboardDiscordPresenter(leaderboardService)
         const commands = new LeaderboardDiscordCommands(
             discordService,
             leaderboardService,
             configService,
             catalogService,
             rolesAdapter as unknown as LeaderboardDiscordRoles,
-            new LeaderboardDiscordPresenter(leaderboardService),
+            presenter,
+        )
+        const adminCommands = new LeaderboardAdminDiscordCommands(
+            discordService,
+            leaderboardService,
+            configService,
+            catalogService,
+            rolesAdapter as unknown as LeaderboardDiscordRoles,
+            presenter,
+            leaderboardAdminService,
         )
         commands.onModuleInit()
+        adminCommands.onModuleInit()
     })
 
     it("registers match and posts verification message", async () => {
@@ -622,7 +642,7 @@ describe("LeaderboardDiscordCommands", () => {
 
         await handlers.get("leaderboard-adjust-rating")!(interaction as never)
 
-        expect(leaderboardService.adjustPlayerRating).toHaveBeenCalledWith(
+        expect(leaderboardAdminService.adjustPlayerRating).toHaveBeenCalledWith(
             "g1",
             "u1",
             25,
@@ -653,7 +673,9 @@ describe("LeaderboardDiscordCommands", () => {
 
         await handlers.get("leaderboard-adjust-rating")!(interaction as never)
 
-        expect(leaderboardService.adjustPlayerRating).not.toHaveBeenCalled()
+        expect(
+            leaderboardAdminService.adjustPlayerRating,
+        ).not.toHaveBeenCalled()
         expect(interaction.reply).toHaveBeenCalledWith({
             content: "Administrator permission required",
             ephemeral: true,

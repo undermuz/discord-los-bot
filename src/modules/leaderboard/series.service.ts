@@ -51,6 +51,7 @@ export class LeaderboardSeriesService {
         )
 
         const sideOne = this.sideIds(playerOneUserId, playerOnePartnerUserId)
+
         let sideOneWins = 0
         let sideTwoWins = 0
 

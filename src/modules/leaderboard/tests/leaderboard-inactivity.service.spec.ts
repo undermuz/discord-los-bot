@@ -3,7 +3,7 @@ import { LeaderboardGuildConfig } from "../../../database/entities/leaderboard-g
 import { PlayerRating } from "../../../database/entities/player-rating.entity.js"
 import { createMockRepository } from "../../../../test/helpers/typeorm.mock.js"
 import { LeaderboardInactivityService } from "../inactivity.service.js"
-import { LeaderboardService } from "../leaderboard.service.js"
+import { LeaderboardAdminService } from "../leaderboard.service.admin.js"
 import { MatchFormat } from "../types.js"
 
 describe("LeaderboardInactivityService", () => {
@@ -13,7 +13,7 @@ describe("LeaderboardInactivityService", () => {
     > & {
         createQueryBuilder: ReturnType<typeof vi.fn>
     }
-    let leaderboardService: LeaderboardService
+    let adminService: LeaderboardAdminService
 
     beforeEach(() => {
         playerRatingRepository = Object.assign(
@@ -22,14 +22,14 @@ describe("LeaderboardInactivityService", () => {
                 createQueryBuilder: vi.fn(),
             },
         )
-        leaderboardService = {
+        adminService = {
             freezeInactivePlayer: vi.fn(),
-        } as unknown as LeaderboardService
+        } as unknown as LeaderboardAdminService
 
         service = new LeaderboardInactivityService(
             createMockRepository<LeaderboardGuildConfig>(),
             playerRatingRepository,
-            leaderboardService,
+            adminService,
         )
     })
 
@@ -64,7 +64,7 @@ describe("LeaderboardInactivityService", () => {
             initialRating: 1000,
         })
 
-        expect(leaderboardService.freezeInactivePlayer).toHaveBeenCalledWith(
+        expect(adminService.freezeInactivePlayer).toHaveBeenCalledWith(
             "g1",
             "u1",
         )

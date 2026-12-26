@@ -11,7 +11,7 @@ import {
     LeaderboardService,
     RecentMatchDetails,
 } from "../leaderboard.service.js"
-import { MatchStatus } from "../types.js"
+import { MatchFormat, MatchStatus } from "../types.js"
 import type { LeaderboardTopEntry } from "../types.js"
 
 export type MatchDisplayData = Awaited<
@@ -62,7 +62,7 @@ export class LeaderboardDiscordPresenter {
         ]
 
         for (const round of rounds) {
-            lines.push(...this.formatRoundLines(round, rounds.length))
+            lines.push(...this.formatRoundLines(match, round, rounds.length))
         }
 
         if (rounds.length > 0) {
@@ -214,13 +214,14 @@ export class LeaderboardDiscordPresenter {
         }
 
         for (const round of rounds) {
-            lines.push(...this.formatRoundLines(round, rounds.length))
+            lines.push(...this.formatRoundLines(match, round, rounds.length))
         }
 
         return lines.join("\n")
     }
 
     private formatRoundLines(
+        match: RatingMatch,
         round: RatingMatchRound,
         roundCount: number,
     ): string[] {
@@ -236,16 +237,39 @@ export class LeaderboardDiscordPresenter {
         const roundNumber = roundCount === 1 ? "" : `${round.roundNumber}. `
 
         const lines = [
-            `${roundNumber}${round.mapName} — 🏆<@${round.winnerUserId}>`,
+            `${roundNumber}${round.mapName} — 🏆${this.formatRoundWinners(
+                match,
+                round,
+            )}`,
         ]
 
         if (hasHeroes) {
             lines.push(`   Герои: ${sideOneHeroes} vs ${sideTwoHeroes}`)
         }
 
-        lines.push(`   Первый ход: <@${round.firstPlayerUserId}>`)
+        if (match.format !== MatchFormat.TwoVsTwo) {
+            lines.push(`   Первый ход: <@${round.firstPlayerUserId}>`)
+        }
 
         return lines
+    }
+
+    private formatRoundWinners(
+        match: RatingMatch,
+        round: RatingMatchRound,
+    ): string {
+        const winnerSide = [match.winnerUserId, match.winnerPartnerUserId]
+        const loserSide = [match.loserUserId, match.loserPartnerUserId]
+        const team = winnerSide.includes(round.winnerUserId)
+            ? winnerSide
+            : loserSide.includes(round.winnerUserId)
+              ? loserSide
+              : [round.winnerUserId]
+
+        return team
+            .filter((userId): userId is string => Boolean(userId))
+            .map((userId) => `<@${userId}>`)
+            .join(" ")
     }
 
     private formatRatingChanges(

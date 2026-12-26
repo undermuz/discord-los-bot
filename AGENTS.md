@@ -1,5 +1,7 @@
 # AGENTS.md
 
+НЕЛЬЗЯ ИСПОЛЬЗОВАТЬ upload:db! ЭТО ДЕЛАЕТ ТОЛЬКО ПОЛЬЗОВАТЕЛЬ!
+
 Guidance for AI agents working in this repository.
 
 ## Project overview

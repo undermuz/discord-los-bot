@@ -80,6 +80,82 @@ describe("LeaderboardDiscordPresenter", () => {
         expect(content).not.toContain("Герои:")
     })
 
+    it("shows the whole winning team in a 2x2 round and omits the first move", () => {
+        const content = presenter.formatMatchContent({
+            match: {
+                id: 7,
+                format: "2x2",
+                seriesLength: "Bo1",
+                winnerUserId: "w1",
+                winnerPartnerUserId: "w2",
+                loserUserId: "l1",
+                loserPartnerUserId: "l2",
+                winnerScore: 1,
+                loserScore: 0,
+                status: MatchStatus.Pending,
+            },
+            config: { verifyEmoji: "✅" },
+            winnerRating: 1000,
+            loserRating: 990,
+            confirmations: [],
+            pendingUsers: ["w1", "w2", "l1", "l2"],
+            rounds: [
+                {
+                    roundNumber: 1,
+                    mapName: "McMinnville OR",
+                    winnerUserId: "w2",
+                    loserUserId: "l1",
+                    playerOneHeroName: "Achilles",
+                    playerOnePartnerHeroName: "Ajax",
+                    playerTwoHeroName: "Alice",
+                    playerTwoPartnerHeroName: "Atalanta",
+                    firstPlayerUserId: "w1",
+                },
+            ],
+        } as never)
+
+        expect(content).toContain("McMinnville OR — 🏆<@w1> <@w2>")
+        expect(content).not.toContain("Первый ход")
+    })
+
+    it("derives the 2x2 round winner team from the round, not the series winner", () => {
+        const content = presenter.formatMatchContent({
+            match: {
+                id: 8,
+                format: "2x2",
+                seriesLength: "Bo3",
+                winnerUserId: "w1",
+                winnerPartnerUserId: "w2",
+                loserUserId: "l1",
+                loserPartnerUserId: "l2",
+                winnerScore: 2,
+                loserScore: 1,
+                status: MatchStatus.Verified,
+            },
+            config: { verifyEmoji: "✅" },
+            winnerRating: 1000,
+            loserRating: 990,
+            confirmations: [{ discordUserId: "w1" }],
+            pendingUsers: [],
+            rounds: [
+                {
+                    roundNumber: 1,
+                    mapName: "McMinnville OR",
+                    winnerUserId: "l2",
+                    loserUserId: "w1",
+                    playerOneHeroName: "Achilles",
+                    playerOnePartnerHeroName: "Ajax",
+                    playerTwoHeroName: "Alice",
+                    playerTwoPartnerHeroName: "Atalanta",
+                    firstPlayerUserId: "w1",
+                },
+            ],
+        } as never)
+
+        expect(content).toContain("McMinnville OR — 🏆<@l1> <@l2>")
+        expect(content).not.toContain("Первый ход")
+    })
+
     it("shows confirmed and pending participants", () => {
         const content = presenter.formatMatchContent({
             match: {

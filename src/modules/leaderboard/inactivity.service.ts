@@ -4,7 +4,7 @@ import { InjectRepository } from "@nestjs/typeorm"
 import { Repository } from "typeorm"
 import { LeaderboardGuildConfig } from "../../database/entities/leaderboard-guild-config.entity.js"
 import { PlayerRating } from "../../database/entities/player-rating.entity.js"
-import { LeaderboardService } from "./leaderboard.service.js"
+import { LeaderboardAdminService } from "./leaderboard.service.admin.js"
 import { MatchFormat } from "./types.js"
 
 @Injectable()
@@ -16,7 +16,7 @@ export class LeaderboardInactivityService {
         private readonly configRepository: Repository<LeaderboardGuildConfig>,
         @InjectRepository(PlayerRating)
         private readonly playerRatingRepository: Repository<PlayerRating>,
-        private readonly leaderboardService: LeaderboardService,
+        private readonly adminService: LeaderboardAdminService,
     ) {}
 
     @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
@@ -66,7 +66,7 @@ export class LeaderboardInactivityService {
                 .sort((a, b) => b.getTime() - a.getTime())[0]
 
             if (!lastPlayedAt || lastPlayedAt < cutoff) {
-                await this.leaderboardService.freezeInactivePlayer(
+                await this.adminService.freezeInactivePlayer(
                     config.guildId,
                     player.discordUserId,
                 )

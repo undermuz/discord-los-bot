@@ -17,6 +17,7 @@ import { LeaderboardConfigService } from "../config.service.js"
 import { LeaderboardRatingService } from "../rating.service.js"
 import { LeaderboardRoleService } from "../role.service.js"
 import { LeaderboardSeriesService } from "../series.service.js"
+import { LeaderboardAdminService } from "../leaderboard.service.admin.js"
 import { LeaderboardService } from "../leaderboard.service.js"
 import {
     MATCH_FORMATS,
@@ -27,6 +28,7 @@ import {
 
 describe("LeaderboardService", () => {
     let service: LeaderboardService
+    let adminService: LeaderboardAdminService
     let matchRepository: ReturnType<typeof createMockRepository<RatingMatch>>
     let confirmationRepository: ReturnType<
         typeof createMockRepository<MatchConfirmation>
@@ -172,6 +174,13 @@ describe("LeaderboardService", () => {
             new LeaderboardAggregateService(playerRatingRepository),
             new LeaderboardRoleService(),
             new LeaderboardSeriesService(new LeaderboardCatalogService()),
+        )
+        adminService = new LeaderboardAdminService(
+            playerRatingRepository,
+            playerStateRepository,
+            configService,
+            new LeaderboardRatingService(),
+            new LeaderboardAggregateService(playerRatingRepository),
         )
     })
 
@@ -616,7 +625,7 @@ describe("LeaderboardService", () => {
             Promise.resolve(entity),
         )
 
-        const mainRating = await service.resetPlayerRating("g1", "u1")
+        const mainRating = await adminService.resetPlayerRating("g1", "u1")
 
         expect(mainRating).toBe(1000)
         expect(playerRatingRepository.save).toHaveBeenCalledWith(
@@ -638,7 +647,11 @@ describe("LeaderboardService", () => {
             Promise.resolve(entity),
         )
 
-        const mainRating = await service.resetPlayerRating("g1", "u1", 1250)
+        const mainRating = await adminService.resetPlayerRating(
+            "g1",
+            "u1",
+            1250,
+        )
 
         expect(mainRating).toBe(1250)
         expect(playerRatingRepository.save).toHaveBeenCalledWith(
@@ -669,7 +682,7 @@ describe("LeaderboardService", () => {
             Promise.resolve(entity),
         )
 
-        await service.resetPlayerStats("g1", "u1")
+        await adminService.resetPlayerStats("g1", "u1")
 
         expect(playerRatingRepository.save).toHaveBeenCalledWith(
             expect.arrayContaining([
@@ -713,7 +726,7 @@ describe("LeaderboardService", () => {
             Promise.resolve(entity),
         )
 
-        await service.freezeInactivePlayer("g1", "u1")
+        await adminService.freezeInactivePlayer("g1", "u1")
 
         expect(playerStateRepository.save).toHaveBeenCalledWith(
             expect.objectContaining({ isFrozen: true }),
@@ -748,7 +761,7 @@ describe("LeaderboardService", () => {
             isFrozen: false,
         })
 
-        await service.resetPlayerStats("g1", "u1", true)
+        await adminService.resetPlayerStats("g1", "u1", true)
 
         expect(playerRatingRepository.save).toHaveBeenCalledWith(
             expect.arrayContaining([
@@ -1135,7 +1148,7 @@ describe("LeaderboardService", () => {
         playerRatingRepository.save.mockImplementation((entity) => entity)
         playerRatingRepository.find.mockResolvedValue([])
 
-        const result = await service.adjustPlayerRating(
+        const result = await adminService.adjustPlayerRating(
             "g1",
             "u1",
             -50,
@@ -1173,7 +1186,7 @@ describe("LeaderboardService", () => {
         playerRatingRepository.save.mockImplementation((entity) => entity)
         playerRatingRepository.find.mockImplementation(() => [lowRating])
 
-        const result = await service.adjustPlayerRating("g1", "u1", -25)
+        const result = await adminService.adjustPlayerRating("g1", "u1", -25)
 
         expect(result.delta).toBe(-25)
         expect(result.formatRatings).toEqual(

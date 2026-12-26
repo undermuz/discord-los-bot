@@ -13,6 +13,7 @@ import {
 } from "../../database/entities/rating-match.entity.js"
 import { RatingTierRole } from "../../database/entities/rating-tier-role.entity.js"
 import { TelegramService } from "../../platforms/telegram/telegram.service.js"
+import { LeaderboardAdminDiscordCommands } from "./discord/commands.admin.js"
 import { LeaderboardDiscordCommands } from "./discord/commands.js"
 import { LeaderboardDiscordGateway } from "./discord/gateway.js"
 import { LeaderboardDiscordPresenter } from "./discord/presenter.js"
@@ -24,6 +25,7 @@ import { LeaderboardInactivityService } from "./inactivity.service.js"
 import { LeaderboardRatingService } from "./rating.service.js"
 import { LeaderboardRoleService } from "./role.service.js"
 import { LeaderboardSeriesService } from "./series.service.js"
+import { LeaderboardAdminService } from "./leaderboard.service.admin.js"
 import { LeaderboardService } from "./leaderboard.service.js"
 import { createLeaderboardComposer } from "./tg/leaderboard.tg.update.js"
 
@@ -48,8 +50,10 @@ import { createLeaderboardComposer } from "./tg/leaderboard.tg.update.js"
         LeaderboardRoleService,
         LeaderboardSeriesService,
         LeaderboardService,
+        LeaderboardAdminService,
         LeaderboardInactivityService,
         LeaderboardDiscordCommands,
+        LeaderboardAdminDiscordCommands,
         LeaderboardDiscordGateway,
         LeaderboardDiscordPresenter,
         LeaderboardDiscordRoles,
