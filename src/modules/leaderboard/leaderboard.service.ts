@@ -586,36 +586,39 @@ export class LeaderboardService {
             order: { roundNumber: "ASC" },
         })
 
-        const winnerRating = this.averageRating(
-            await Promise.all(
-                this.sideUserIds(
-                    match.winnerUserId,
-                    match.winnerPartnerUserId,
-                ).map((userId) =>
-                    this.aggregateService.getFormatRating(
-                        match.guildId,
-                        userId,
-                        match.format,
-                        config.initialRating,
-                    ),
+        const fetchSideRatings = async (
+            userId: string,
+            partnerUserId: string | null,
+        ): Promise<Map<string, number>> => {
+            const entries = await Promise.all(
+                this.sideUserIds(userId, partnerUserId).map(
+                    async (id) =>
+                        [
+                            id,
+                            await this.aggregateService.getFormatRating(
+                                match.guildId,
+                                id,
+                                match.format,
+                                config.initialRating,
+                            ),
+                        ] as const,
                 ),
-            ),
+            )
+
+            return new Map(entries)
+        }
+
+        const winnerRatings = await fetchSideRatings(
+            match.winnerUserId,
+            match.winnerPartnerUserId,
         )
-        const loserRating = this.averageRating(
-            await Promise.all(
-                this.sideUserIds(
-                    match.loserUserId,
-                    match.loserPartnerUserId,
-                ).map((userId) =>
-                    this.aggregateService.getFormatRating(
-                        match.guildId,
-                        userId,
-                        match.format,
-                        config.initialRating,
-                    ),
-                ),
-            ),
+        const loserRatings = await fetchSideRatings(
+            match.loserUserId,
+            match.loserPartnerUserId,
         )
+        const playerRatings = new Map([...winnerRatings, ...loserRatings])
+        const winnerRating = this.averageRating([...winnerRatings.values()])
+        const loserRating = this.averageRating([...loserRatings.values()])
 
         const pendingUsers = this.getRequiredParticipants(match).filter(
             (userId) =>
@@ -626,10 +629,18 @@ export class LeaderboardService {
         const ratingChanges = await this.playerChangeRepository.find({
             where: { matchId: match.id },
         })
+        const playerDeltas = new Map(
+            ratingChanges.map((change) => [
+                change.discordUserId,
+                change.ratingDelta,
+            ]),
+        )
 
         return {
             match,
             config,
+            playerRatings,
+            playerDeltas,
             winnerRating,
             loserRating,
             winnerDelta: this.sideRatingDelta(

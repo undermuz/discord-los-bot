@@ -156,6 +156,44 @@ describe("LeaderboardDiscordPresenter", () => {
         expect(content).not.toContain("Первый ход")
     })
 
+    it("shows a rating for every player in a 2x2 match message", () => {
+        const content = presenter.formatMatchContent({
+            match: {
+                id: 9,
+                format: "2x2",
+                seriesLength: "Bo1",
+                winnerUserId: "w1",
+                winnerPartnerUserId: "w2",
+                loserUserId: "l1",
+                loserPartnerUserId: "l2",
+                winnerScore: 1,
+                loserScore: 0,
+                status: MatchStatus.Pending,
+            },
+            config: { verifyEmoji: "✅" },
+            playerRatings: new Map([
+                ["w1", 1010],
+                ["w2", 990],
+                ["l1", 1000],
+                ["l2", 980],
+            ]),
+            playerDeltas: new Map([
+                ["w1", 30],
+                ["w2", 20],
+                ["l1", -15],
+                ["l2", -9],
+            ]),
+            confirmations: [],
+            pendingUsers: [],
+            rounds: [],
+        } as never)
+
+        expect(content).toContain("<@w1> <@w2> vs <@l1> <@l2>")
+        expect(content).toContain(
+            "Рейтинг: 1010.00 (🔼30) 990.00 (🔼20) / 1000.00 (🔻15) 980.00 (🔻9)",
+        )
+    })
+
     it("shows confirmed and pending participants", () => {
         const content = presenter.formatMatchContent({
             match: {
@@ -215,10 +253,14 @@ describe("LeaderboardDiscordPresenter", () => {
                 status: MatchStatus.Verified,
             },
             config: { verifyEmoji: "✅" },
-            winnerRating: 1030,
-            loserRating: 1000,
-            winnerDelta: 15,
-            loserDelta: -15,
+            playerRatings: new Map([
+                ["w1", 1030],
+                ["l1", 1000],
+            ]),
+            playerDeltas: new Map([
+                ["w1", 15],
+                ["l1", -15],
+            ]),
             confirmations: [],
             pendingUsers: [],
             rounds: [],
@@ -240,10 +282,11 @@ describe("LeaderboardDiscordPresenter", () => {
                 status: MatchStatus.Pending,
             },
             config: { verifyEmoji: "✅" },
-            winnerRating: 1000,
-            loserRating: 990,
-            winnerDelta: null,
-            loserDelta: null,
+            playerRatings: new Map([
+                ["w1", 1000],
+                ["l1", 990],
+            ]),
+            playerDeltas: new Map(),
             confirmations: [],
             pendingUsers: ["w1", "l1"],
             rounds: [],

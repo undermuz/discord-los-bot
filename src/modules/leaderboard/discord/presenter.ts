@@ -35,12 +35,10 @@ export class LeaderboardDiscordPresenter {
         const {
             match,
             config,
-            winnerRating,
-            loserRating,
-            winnerDelta,
-            loserDelta,
             pendingUsers,
             rounds,
+            playerRatings,
+            playerDeltas,
         } = display
 
         const participantIds = [
@@ -57,9 +55,19 @@ export class LeaderboardDiscordPresenter {
             `**Рейтинговый матч №${match.id}**`,
             `**(${match.format}, ${match.seriesLength}) — ${match.winnerScore}:${match.loserScore}**`,
             `${this.formatSide(match.winnerUserId, match.winnerPartnerUserId)} vs ${this.formatSide(match.loserUserId, match.loserPartnerUserId)}`,
-            `Рейтинг: ${this.formatRatingWithDelta(winnerRating, winnerDelta)} / ${this.formatRatingWithDelta(loserRating, loserDelta)}`,
-            "",
         ]
+
+        const ratingLine = this.formatRatingLine(
+            match,
+            playerRatings,
+            playerDeltas,
+        )
+
+        if (ratingLine) {
+            lines.push(ratingLine)
+        }
+
+        lines.push("")
 
         for (const round of rounds) {
             lines.push(...this.formatRoundLines(match, round, rounds.length))
@@ -124,6 +132,56 @@ export class LeaderboardDiscordPresenter {
             .replace(/(\.\d)0$/, "$1")
 
         return `${ratingText} (${arrow}${amount})`
+    }
+
+    // rating and delta of every participant, grouped by side
+    private formatRatingLine(
+        match: RatingMatch,
+        playerRatings: Map<string, number> | undefined,
+        playerDeltas: Map<string, number> | undefined,
+    ): string | null {
+        if (!playerRatings) {
+            return null
+        }
+
+        const winnerSide = this.formatSideRatings(
+            [match.winnerUserId, match.winnerPartnerUserId],
+            playerRatings,
+            playerDeltas,
+        )
+        const loserSide = this.formatSideRatings(
+            [match.loserUserId, match.loserPartnerUserId],
+            playerRatings,
+            playerDeltas,
+        )
+
+        return `Рейтинг: ${winnerSide} / ${loserSide}`
+    }
+
+    private formatSideRatings(
+        playerIds: (string | null)[],
+        playerRatings: Map<string, number>,
+        playerDeltas: Map<string, number> | undefined,
+    ): string {
+        const parts: string[] = []
+
+        for (const id of playerIds) {
+            if (!id) {
+                continue
+            }
+
+            const rating = playerRatings.get(id)
+
+            if (rating === undefined) {
+                continue
+            }
+
+            parts.push(
+                this.formatRatingWithDelta(rating, playerDeltas?.get(id)),
+            )
+        }
+
+        return parts.join(" ")
     }
 
     private formatSide(userId: string, partnerUserId: string | null): string {

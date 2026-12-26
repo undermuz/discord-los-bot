@@ -508,6 +508,61 @@ describe("LeaderboardService", () => {
         expect(display.loserDelta).toBe(-12)
     })
 
+    it("returns per-player ratings and deltas for the match message", async () => {
+        matchRepository.findOne.mockResolvedValue({
+            id: 6,
+            guildId: "g1",
+            format: MatchFormat.TwoVsTwo,
+            winnerUserId: "w1",
+            winnerPartnerUserId: "w2",
+            loserUserId: "l1",
+            loserPartnerUserId: "l2",
+        })
+        confirmationRepository.find.mockResolvedValue([])
+        roundRepository.find.mockResolvedValue([])
+        playerChangeRepository.find.mockResolvedValue([
+            { discordUserId: "w1", ratingDelta: 30 },
+            { discordUserId: "w2", ratingDelta: 20 },
+            { discordUserId: "l1", ratingDelta: -15 },
+            { discordUserId: "l2", ratingDelta: -9 },
+        ])
+
+        const ratingsByUser: Record<string, number> = {
+            w1: 1010,
+            w2: 990,
+            l1: 1000,
+            l2: 980,
+        }
+        playerRatingRepository.findOne.mockImplementation((options) => {
+            const { discordUserId } = (
+                options as { where: { discordUserId: string } }
+            ).where
+
+            return Promise.resolve({ rating: ratingsByUser[discordUserId] })
+        })
+
+        const display = await service.getMatchDisplayData(6)
+
+        expect(display.playerRatings).toEqual(
+            new Map([
+                ["w1", 1010],
+                ["w2", 990],
+                ["l1", 1000],
+                ["l2", 980],
+            ]),
+        )
+        expect(display.playerDeltas).toEqual(
+            new Map([
+                ["w1", 30],
+                ["w2", 20],
+                ["l1", -15],
+                ["l2", -9],
+            ]),
+        )
+        expect(display.winnerRating).toBe(1000)
+        expect(display.loserRating).toBe(990)
+    })
+
     it("rejects invalid series rounds", async () => {
         await expect(
             service.registerMatch({
