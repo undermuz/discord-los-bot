@@ -1,7 +1,8 @@
+# Blue-green: remote-deploy.sh runs this file under two project names
+# (bot-a / bot-b), so no fixed container_name here.
 services:
   bot:
     image: discord-los-bot:latest
-    container_name: discord-los-bot
     restart: unless-stopped
     env_file:
       - .env

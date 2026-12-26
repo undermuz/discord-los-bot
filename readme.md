@@ -92,8 +92,9 @@ Discord UI — в `modules/<feature>/discord/` (parse → service → present).
 ## Развёртывание
 
 Локально: `test → lint → docker build → smoke → docker save → scp`.
-На сервере: `docker load → docker compose up -d --no-build --pull never`.
-Требуются Docker + Compose v2 на сервере и go-task локально.
+На сервере — blue-green: `docker load → старт следующего compose-проекта →
+health-gate → promotion или откат`. Требуются Docker + Compose v2 на сервере
+и go-task локально.
 
 ### Настройки
 
@@ -132,6 +133,31 @@ task deploy
 
 Шаги: `preflight → test → lint → build → smoke → save → upload → upload:assets → remote`.
 
+На сервере `remote-deploy.sh` работает blue-green:
+
+- два compose-проекта `bot-a` и `bot-b` чередуются; текущий хранится
+  в маркере `.deploy/current` (одна строка — имя проекта);
+- новый образ стартует первым, старым контейнером остаётся отвечать;
+- health-gate: опрос `/health` внутри нового контейнера каждые 2 с
+  (таймаут 90 с); 200 = Discord залогинен + БД отвечает;
+- успех: старый проект удаляется (`down`, чтобы не воскресал при ребуте
+  хоста), маркер обновляется;
+- провал: новый проект удаляется, печатаются его логи, `task deploy`
+  завершается с ошибкой — прод продолжает работать на старом образе;
+- предыдущий образ сохраняется тегом `discord-los-bot:rollback`.
+
+Ручной откат после «успешного», но сломанного деплоя (на сервере):
+
+```bash
+docker compose -p bot-b -f docker-compose.prod.yml down   # текущий проект
+docker tag discord-los-bot:rollback discord-los-bot:latest
+docker compose -p bot-a -f docker-compose.prod.yml up -d  # предыдущий проект
+echo bot-a > .deploy/current
+```
+
+Имена `bot-a`/`bot-b` в командах — если маркером указан другой проект,
+подставьте его.
+
 ### Структура на сервере
 
 После деплоя в `$DEPLOY_REMOTE_DIR`:
@@ -141,13 +167,16 @@ $DEPLOY_REMOTE_DIR/
 ├── .env                    # создаётся вручную, деплой его не трогает
 ├── docker-compose.prod.yml # загружается при каждом деплое
 ├── artifacts/              # пустая: tar удаляется после docker load
+├── .deploy/
+│   └── current             # маркер blue-green: имя текущего проекта
 ├── deploy/
 │   └── remote-deploy.sh    # загружается при каждом деплое
 └── data/
     └── bot.sqlite          # создаёт контейнер (volume ./data:/app/data)
 ```
 
-Исходники, `Dockerfile` и `.deploy/` на сервер не попадают.
+Исходники и `Dockerfile` на сервер не попадают; каталог `.deploy/` на
+сервере создаёт сам скрипт деплоя.
 `data/heroes.json` и `data/maps.json` загружаются в `deploy`
 (только если изменились — по checksum go-task) или отдельно
 через `task upload:assets`.
@@ -157,6 +186,7 @@ $DEPLOY_REMOTE_DIR/
 ```bash
 task verify       # локально: build → save → docker load → inspect → smoke
 task smoke        # смоук-тест образа: загрузка dist/app.module.js в контейнере
+task rehearse     # репетиция blue-green деплоя на стаб-образах (без прода)
 task clean        # удалить artifacts/*.tar*
 task download:db  # скачать серверный bot.sqlite в data/<host>_bot.sqlite
 task upload:db    # загрузить data/<host>_bot.sqlite (спрашивает подтверждение)

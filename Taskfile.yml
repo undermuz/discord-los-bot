@@ -100,7 +100,7 @@ tasks:
         {{ .DEPLOY_HOST }}:{{ .DEPLOY_REMOTE_SCRIPT }}
 
   remote:
-    desc: Run remote-deploy.sh on the deploy host (docker load + docker compose up)
+    desc: "Run remote-deploy.sh on the deploy host (blue-green: load, start next project, health gate, promote)"
     preconditions:
       - sh: 'test -n "{{ .DEPLOY_HOST }}" && test -n "{{ .DEPLOY_USER }}" && test -n "{{ .DEPLOY_REMOTE_DIR }}"'
         msg: "Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_REMOTE_DIR in the environment before running this task"
@@ -131,6 +131,11 @@ tasks:
       - docker load -i {{ .ARTIFACT }}
       - docker image inspect {{ .IMAGE }}:{{ .IMAGE_TAG }} > /dev/null
       - task: smoke
+
+  rehearse:
+    desc: Blue-green deploy rehearsal with stub images (local Docker only, no prod)
+    cmds:
+      - bash deploy/rehearse.sh
 
   clean:
     desc: Remove local artifacts/*.tar*

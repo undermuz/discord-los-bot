@@ -46,6 +46,11 @@ export interface RecentMatchDetails {
 export class LeaderboardService {
     private readonly logger = new Logger(LeaderboardService.name)
 
+    // better-sqlite3 runs on one connection; TypeORM nests concurrent
+    // transactions via savepoints and its depth tracking is not safe under
+    // concurrency, so finalizeMatch calls are serialized in-process.
+    private finalizeChain: Promise<unknown> = Promise.resolve()
+
     constructor(
         @InjectRepository(RatingMatch)
         private readonly matchRepository: Repository<RatingMatch>,
@@ -220,6 +225,16 @@ export class LeaderboardService {
     }
 
     async finalizeMatch(matchId: number): Promise<RatingMatch> {
+        const finalization = this.finalizeChain.then(() =>
+            this.runFinalizeMatch(matchId),
+        )
+
+        this.finalizeChain = finalization.catch(() => undefined)
+
+        return finalization
+    }
+
+    private async runFinalizeMatch(matchId: number): Promise<RatingMatch> {
         const match = await this.matchRepository.findOne({
             where: { id: matchId },
         })
@@ -434,6 +449,18 @@ export class LeaderboardService {
 
         const savedMatch = await this.matchRepository.manager.transaction(
             async (manager) => {
+                // Conditional claim: atomically flips pending -> verified.
+                // A concurrent finalizer that got here second sees affected 0.
+                const claim = await manager.update(
+                    RatingMatch,
+                    { id: match.id, status: MatchStatus.Pending },
+                    { status: MatchStatus.Verified, verifiedAt: now },
+                )
+
+                if (claim.affected === 0) {
+                    throw new Error("Match is not pending")
+                }
+
                 await manager.save(updatedRatings)
                 await manager.save(
                     changes.map((change) =>

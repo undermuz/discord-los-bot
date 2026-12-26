@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 import { createMockRepository } from "../../../../test/helpers/typeorm.mock.js"
 import {
     MatchConfirmation,
@@ -48,6 +48,7 @@ describe("LeaderboardService", () => {
     let savedRounds: RatingMatchRound[]
     let savedConfirmations: MatchConfirmation[]
     let transactionSaves: unknown[]
+    let transactionUpdate: Mock
 
     beforeEach(() => {
         matchRepository = createMockRepository<RatingMatch>()
@@ -59,6 +60,7 @@ describe("LeaderboardService", () => {
         savedRounds = []
         savedConfirmations = []
         transactionSaves = []
+        transactionUpdate = vi.fn(() => Promise.resolve({ affected: 1 }))
         playerChangeRepository.find.mockResolvedValue([])
         playerStateRepository.find.mockResolvedValue([])
         matchRepository.save.mockImplementation((entity) => entity)
@@ -76,6 +78,11 @@ describe("LeaderboardService", () => {
                                 | Record<string, unknown>
                                 | Record<string, unknown>[],
                         ) => Promise<unknown>
+                        update: (
+                            _entity: unknown,
+                            _criteria: Record<string, unknown>,
+                            _partial: Record<string, unknown>,
+                        ) => Promise<{ affected: number }>
                         find: (
                             entity: unknown,
                             options?: object,
@@ -134,6 +141,7 @@ describe("LeaderboardService", () => {
 
                             return null
                         }),
+                        update: transactionUpdate,
                     }
 
                     return callback(manager)
@@ -368,6 +376,49 @@ describe("LeaderboardService", () => {
                     row.ratingDelta !== 0,
             ),
         ).toBe(true)
+    })
+
+    it("rejects finalize when another finalizer already claimed the match", async () => {
+        matchRepository.findOne.mockResolvedValue({
+            id: 1,
+            guildId: "g1",
+            channelId: "c1",
+            messageId: "m1",
+            format: MatchFormat.OneVsOne,
+            seriesLength: SeriesLength.Bo3,
+            playerOnePartnerUserId: null,
+            playerTwoPartnerUserId: null,
+            registeredByUserId: "winner",
+            winnerUserId: "winner",
+            loserUserId: "loser",
+            winnerScore: 2,
+            loserScore: 1,
+            status: MatchStatus.Pending,
+        })
+        playerRatingRepository.findOne.mockResolvedValue(null)
+        playerRatingRepository.save.mockImplementation((entity) =>
+            Promise.resolve({
+                id: 1,
+                verifiedMatchCount: 0,
+                rating: 1000,
+                ...(Array.isArray(entity) ? entity[0] : entity),
+            }),
+        )
+        playerStateRepository.findOne.mockResolvedValue({
+            id: 1,
+            guildId: "g1",
+            discordUserId: "winner",
+            isFrozen: false,
+        })
+        matchRepository.find.mockResolvedValue([])
+        matchRepository.save.mockImplementation((entity) =>
+            Promise.resolve(entity),
+        )
+        transactionUpdate.mockResolvedValue({ affected: 0 })
+
+        await expect(service.finalizeMatch(1)).rejects.toThrow(
+            "Match is not pending",
+        )
     })
 
     it("force-confirms a pending match and finalizes it", async () => {
