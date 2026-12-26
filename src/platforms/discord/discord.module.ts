@@ -1,9 +1,24 @@
-import { Global, Module } from "@nestjs/common"
-import { DiscordService } from "./discord.service.js"
+import { DynamicModule, Module } from "@nestjs/common"
+import { DISCORD_AUTO_LOGIN, DiscordService } from "./discord.service.js"
 
-@Global()
-@Module({
-    providers: [DiscordService],
-    exports: [DiscordService],
-})
-export class DiscordModule {}
+export interface DiscordModuleOptions {
+    autoLogin?: boolean
+}
+
+@Module({})
+export class DiscordModule {
+    static forRoot(options: DiscordModuleOptions = {}): DynamicModule {
+        return {
+            module: DiscordModule,
+            global: true,
+            providers: [
+                {
+                    provide: DISCORD_AUTO_LOGIN,
+                    useValue: options.autoLogin ?? true,
+                },
+                DiscordService,
+            ],
+            exports: [DiscordService],
+        }
+    }
+}

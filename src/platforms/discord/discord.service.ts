@@ -1,4 +1,5 @@
 import {
+    Inject,
     Injectable,
     Logger,
     OnApplicationBootstrap,
@@ -24,6 +25,8 @@ export type DiscordAutocompleteHandler = (
     interaction: AutocompleteInteraction,
 ) => Promise<void>
 
+export const DISCORD_AUTO_LOGIN = "DISCORD_AUTO_LOGIN"
+
 @Injectable()
 export class DiscordService
     implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy
@@ -34,9 +37,15 @@ export class DiscordService
         string,
         DiscordAutocompleteHandler
     >()
+    private readonly autoLogin: boolean
+    private loggedIn = false
     readonly client: Client
 
-    constructor(private readonly configService: ConfigService) {
+    constructor(
+        private readonly configService: ConfigService,
+        @Inject(DISCORD_AUTO_LOGIN) autoLogin: boolean = true,
+    ) {
+        this.autoLogin = autoLogin
         this.client = new Client({
             intents: [
                 GatewayIntentBits.Guilds,
@@ -62,6 +71,7 @@ export class DiscordService
 
     onModuleInit(): void {
         this.client.once("ready", () => {
+            this.loggedIn = true
             this.logger.log(`Logged in as ${this.client.user?.tag}`)
         })
 
@@ -71,22 +81,45 @@ export class DiscordService
     }
 
     onApplicationBootstrap(): void {
+        if (!this.autoLogin) {
+            return
+        }
+
+        void this.loginWithLogging().catch(() => {})
+    }
+
+    async ensureLoggedIn(): Promise<void> {
+        if (this.loggedIn) {
+            return
+        }
+
+        await this.loginWithLogging()
+    }
+
+    private async loginWithLogging(): Promise<void> {
         const token = this.configService.get<string>("app.discordToken")
 
         if (!token) {
             this.logger.error("DISCORD_TOKEN is not set")
-            return
+            throw new Error("DISCORD_TOKEN is not set")
         }
 
-        void this.client.login(token).catch((error: Error) => {
-            if (error.message.includes("disallowed intents")) {
+        try {
+            await this.client.login(token)
+            this.loggedIn = true
+        } catch (error) {
+            const message =
+                error instanceof Error ? error.message : String(error)
+
+            if (message.includes("disallowed intents")) {
                 this.logger.error(
                     "Discord rejected bot intents. Enable in Developer Portal → Bot → Privileged Gateway Intents: Server Members Intent (required for roles and /roll-channel).",
                 )
             }
 
-            this.logger.error(`Discord login failed: ${error.message}`)
-        })
+            this.logger.error(`Discord login failed: ${message}`)
+            throw error
+        }
     }
 
     onModuleDestroy(): void {

@@ -17,7 +17,7 @@ import { TelegramModule } from "./platforms/telegram/telegram.module.js"
         }),
         ScheduleModule.forRoot(),
         DatabaseModule,
-        DiscordModule,
+        DiscordModule.forRoot(),
         TelegramModule,
         OnboardingModule,
         RollingModule,

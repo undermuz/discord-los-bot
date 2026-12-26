@@ -106,6 +106,10 @@ export class LeaderboardConfigService {
         return this.configRepository.findOne({ where: { guildId } })
     }
 
+    async listGuildConfigs(): Promise<LeaderboardGuildConfig[]> {
+        return this.configRepository.find({ order: { guildId: "ASC" } })
+    }
+
     requireGuildConfig(guildId: string): Promise<LeaderboardGuildConfig> {
         return this.getOrCreateGuildConfig(guildId)
     }

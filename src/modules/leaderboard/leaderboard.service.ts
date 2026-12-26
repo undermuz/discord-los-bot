@@ -664,6 +664,50 @@ export class LeaderboardService {
             .limit(RECENT_MATCH_LIMIT)
             .getMany()
 
+        return this.hydrateMatches(matches)
+    }
+
+    async listMatches(
+        guildId: string,
+        options: {
+            limit?: number
+            discordUserId?: string
+            status?: MatchStatus
+        } = {},
+    ): Promise<RecentMatchDetails[]> {
+        const query = this.matchRepository
+            .createQueryBuilder("match")
+            .where("match.guildId = :guildId", { guildId })
+
+        if (options.status) {
+            query.andWhere("match.status = :status", {
+                status: options.status,
+            })
+        } else {
+            query.andWhere("match.status != :cancelled", {
+                cancelled: MatchStatus.Cancelled,
+            })
+        }
+
+        if (options.discordUserId) {
+            query.andWhere(
+                "(match.winnerUserId = :discordUserId OR match.loserUserId = :discordUserId OR match.winnerPartnerUserId = :discordUserId OR match.loserPartnerUserId = :discordUserId)",
+                { discordUserId: options.discordUserId },
+            )
+        }
+
+        const matches = await query
+            .orderBy("match.createdAt", "DESC")
+            .addOrderBy("match.id", "DESC")
+            .limit(Math.max(1, options.limit ?? RECENT_MATCH_LIMIT))
+            .getMany()
+
+        return this.hydrateMatches(matches)
+    }
+
+    private async hydrateMatches(
+        matches: RatingMatch[],
+    ): Promise<RecentMatchDetails[]> {
         if (matches.length === 0) {
             return []
         }
