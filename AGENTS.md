@@ -1,119 +1,114 @@
 # AGENTS.md
 
-НЕЛЬЗЯ ИСПОЛЬЗОВАТЬ upload:db! ЭТО ДЕЛАЕТ ТОЛЬКО ПОЛЬЗОВАТЕЛЬ!
+НЕЛЬЗЯ ИСПОЛЬЗОВАТЬ `task upload:db`! ЭТО ДЕЛАЕТ ТОЛЬКО ПОЛЬЗОВАТЕЛЬ!
 
 Guidance for AI agents working in this repository.
+Project documentation lives in `README.md` — do not duplicate it here.
 
-## Project overview
+## Repository notes
 
-Discord (and optional Telegram stub) bot for a game community server. Built with **NestJS 11**, **TypeScript**, **SQLite** (TypeORM + better-sqlite3), **discord.js v14**, **Vitest**.
+- There is **no HTTP server** — the app boots via
+  `NestFactory.createApplicationContext` in `src/main.ts`.
+- Legacy v1 bot lives in `v1/` (reference only; do not extend unless asked).
+- `scripts/import-v1-db.ts` — one-off lowdb import
+  (`task migration:import-v1-db`).
+- Test helpers in `test/helpers/`; co-locate specs as `*.spec.ts`.
 
-There is **no HTTP server** — the app boots via `NestFactory.createApplicationContext` in [`src/main.ts`](src/main.ts).
+## Verification, testing and TDD
 
-Legacy v1 bot lives in [`v1/`](v1/) (reference only; do not extend unless asked).
+- Any code change must pass three stages: `task lint`, `pnpm run build`
+  and targeted automated tests (`pnpm exec vitest run <spec>`).
+- If the functionality under test has no automated test, propose and
+  write one.
+- Prefer automated tests over manual testing. Contract/interface checks
+  and hypothesis validation must be automated.
+- Bug fix = TDD: first write a test, confirm it fails, then fix, then
+  confirm it passes. Do not write the fix first.
+- Before making changes, run the existing test suite to fix the baseline.
+  Then make the targeted tests pass, and ensure previously passing tests
+  still pass.
+- Do not use a browser unless explicitly requested by the user.
 
-## Architecture
+## Planning and branches
 
-Feature-based layout:
+- For anything beyond a small fix, make a detailed plan first. Plan
+  integration, writing and running automated tests as mandatory steps.
+- Propose a branch matching the task type:
+  `feat/<name>` — new feature, `refactoring/<name>` — refactor,
+  `fix/<datetime>-<bugname>` — bug fix.
 
-```
-src/
-  modules/<feature>/     # Business logic + feature module
-    *.service.ts         # Domain services
-    discord/             # Discord adapters (commands, gateway, presenter)
-    tg/                  # Telegram stubs (grammy composers)
-  platforms/
-    discord/             # Shared Discord client, command routing
-    telegram/            # Shared Telegram service
-  database/
-    entities/            # TypeORM entities
-    migrations/          # Versioned migrations (migrationsRun: true)
-  config/                # Nest config (configuration.ts)
-scripts/
-  deploy-discord-commands.ts   # Register slash commands with Discord API
-  import-v1-db.ts              # One-off lowdb import
-test/
-  helpers/               # Mocks (discord, typeorm, config)
-  setup.ts
-```
+## Scale and stabilization
 
-### Layering rules
+- Minimize the diff: do not touch code unrelated to the task, do not add
+  comments to other people's or untouched code.
+- Document substantial changes in the plan (or a task file). Update
+  `README.md` only when the user asks.
 
-1. **Domain logic** stays in `modules/<feature>/*.service.ts` — no discord.js imports.
-2. **Discord UI** in `modules/<feature>/discord/` — commands parse interactions, presenters format messages, gateways handle events.
-3. **Platforms** provide shared infrastructure (`DiscordService.registerCommand`, client lifecycle).
-4. New slash commands require **both**:
-   - Handler registered in a `*.discord.commands.ts` `onModuleInit`
-   - Definition in [`scripts/deploy-discord-commands.ts`](scripts/deploy-discord-commands.ts), then `npm run deploy:discord-commands`
+## Architecture and SOLID
 
-### Features
+- Single Responsibility: one responsibility per module.
+- Isolate side effects: I/O (Discord API, database, filesystem) at
+  module boundaries; keep pure business logic independent of them.
+- Loose coupling: depend on abstractions so behavior can be mocked in
+  tests.
+- Layered architecture: a layer may interact only with the adjacent
+  lower layer; direct calls bypassing intermediate layers (e.g. a
+  Discord adapter calling the database driver directly) are forbidden.
+  Low-level I/O (Discord API, TypeORM driver) stays encapsulated behind
+  the service/abstraction layer; the rest of the app works with domain
+  concepts.
+- No workarounds for upstream API quirks (discord.js, Discord API,
+  TypeORM): flag the problem to the user and propose a fix in our code
+  instead of writing adapter hacks around it.
 
-| Module | Purpose |
-|--------|---------|
-| `onboarding` | Emoji → role rules, reaction handlers |
-| `rolling` | `/roll`, `/rolls`, `/roll-channel` |
-| `leaderboard` | Rating matches (Bo1–Bo5 with rounds), tiers, top, admin setup |
+## Clean code
 
-## Code conventions
+- Fields and functions are `private` unless the design requires
+  otherwise; changing visibility to `public` requires user approval.
+- No magic values: extract repeated or meaningful values into `const`
+  or enums; leave unique self-documenting values inline.
+- Use enums instead of booleans as function arguments.
+- Function names under 30 characters.
+- Reduce nesting: early `return`, `continue` instead of nested `if`s.
+- Blank lines between logical blocks; always use `{}` for conditionals,
+  even single-line `if`s.
+- Short, concise comments explaining *what* a block does and *why*.
 
-- **ESM + NodeNext**: relative imports use `.js` extension (e.g. `./foo.service.js`).
-- **Minimal diffs**: match existing naming, Nest `@Injectable()`, one concern per file.
-- **Errors to users** (Discord): generic `"Произошла ошибка"` via [`replyWithUserError`](src/platforms/discord/discord-interaction.util.ts); log details server-side.
-- **No `synchronize: true`** — always add a migration in `src/database/migrations/` and register it in [`database.module.ts`](src/database/database.module.ts).
-- **Do not commit** `.env`, tokens, or SQLite DB files.
-- **Do not edit** plan files in `.cursor/plans/` unless the user asks.
-- **Tests**: Vitest (`npm run test`). Co-locate specs as `*.spec.ts`. Use helpers in `test/helpers/`.
+## Communication
+
+- Be laconic and objective: only cold, hard facts. No superlatives,
+  praise, or validation of the user's beliefs. Disagree when necessary.
+
+## Commits
+
+- No force-push, amending commits, or committing without user request.
+- Commit message rules:
+  1. Separate the subject from the body with one blank line.
+  2. Subject line ≤ 50 characters (72 is a hard limit).
+  3. Capitalize the first letter of the subject.
+  4. No period at the end of the subject.
+  5. Imperative mood in the subject ("Fix bug", "Add feature", not
+     "Fixed" / "Adds"): it must grammatically continue
+     *"If applied, this commit will [subject]"*.
+  6. Wrap body lines manually at 72 characters.
+  7. The body explains **what** and **why**, not **how** (the code shows
+     how).
 
 ## Environment
 
-Copy [`.env.example`](.env.example):
+- Local environment: `.env` (copy from `.env.example`).
+- New environment variables must be documented in `.env.example`.
 
-| Variable | Purpose |
-|----------|---------|
-| `DISCORD_TOKEN` | Bot token |
-| `DISCORD_APP_ID` or `APP_ID` | Application ID for slash command deploy |
-| `DB_PATH` | SQLite file path (default `./data/bot.sqlite`) |
-| `TELEGRAM_BOT_TOKEN` | Optional; empty disables Telegram |
-| `SPECIAL_USERNAMES`, `SPECIAL_FLAGS` | Rolling module easter-eggs |
+## Code conventions
 
-## Discord bot setup (for testing)
-
-1. Enable **Server Members Intent** in Discord Developer Portal.
-2. Bot role must be **above** managed rating roles and have **Manage Roles**.
-3. After changing slash commands: `npm run deploy:discord-commands`.
-
-## Leaderboard specifics
-
-- **Match series**: `RatingMatch` + child `RatingMatchRound` (map + round winner per row).
-- **Series result** derived by [`LeaderboardSeriesService`](src/modules/leaderboard/leaderboard-series.service.ts) — do not accept winner/loser from Discord for multi-round formats.
-- **Rating** applied once per verified series; `winnerScore`/`loserScore` passed to [`LeaderboardRatingService`](src/modules/leaderboard/leaderboard-rating.service.ts) (stub ±1 today).
-- **Verification**: reaction on match message (`GuildMessageReactions` + partials).
-
-## Common commands
-
-```bash
-npm install
-npm run start:dev          # Watch mode
-npm run build              # Compile to dist/
-npm run test               # Vitest
-npm run lint               # ESLint
-npm run deploy:discord-commands
-npm run migration:import-v1-db
-```
-
-## Adding a new feature module
-
-1. Create `src/modules/<name>/` with service, module, types.
-2. Add `discord/<name>.discord.commands.ts` (and gateway/presenter if needed).
-3. Register module in [`src/app.module.ts`](src/app.module.ts).
-4. Add entities + migration if persistence is needed.
-5. Add Vitest specs for services and Discord adapters.
-6. Add slash commands to deploy script and wire handlers.
-
-## What to avoid
-
-- Putting business rules in Discord command handlers (parse → call service → present).
-- Duplicating slash command definitions only in code without updating `deploy-discord-commands.ts`.
-- Using Jest (project uses Vitest).
-- Force-push, amending commits, or committing without user request.
-- Large refactors or README churn unless requested.
+- **Minimal diffs**: match existing naming, Nest `@Injectable()`,
+  one concern per file.
+- **Errors to users** (Discord): generic `"Произошла ошибка"` via
+  [`replyWithUserError`](src/platforms/discord/discord-interaction.util.ts);
+  log details server-side.
+- **No `synchronize: true`** — always add a migration in
+  `src/database/migrations/` and register it in
+  [`database.module.ts`](src/database/database.module.ts).
+- **Do not commit** `.env`, tokens, or SQLite DB files.
+- **Do not edit** plan files in `.cursor/plans/` unless the user asks.
+- Use **Vitest** (not Jest).

@@ -7,6 +7,20 @@ import {
 
 export const DISCORD_USER_ERROR_MESSAGE = "Произошла ошибка"
 
+function formatError(error: unknown): string {
+    if (error instanceof Error) {
+        return error.message
+    }
+    if (typeof error === "string") {
+        return error
+    }
+    try {
+        return JSON.stringify(error) ?? "Unknown error"
+    } catch {
+        return "Unknown error"
+    }
+}
+
 export async function replyWithUserError(
     interaction: ChatInputCommandInteraction,
     options?: {
@@ -19,9 +33,7 @@ export async function replyWithUserError(
 
     if (logger && error !== undefined) {
         const prefix = context ? `[${context}] ` : ""
-        logger.error(
-            `${prefix}${error instanceof Error ? error.message : error}`,
-        )
+        logger.error(`${prefix}${formatError(error)}`)
 
         if (error instanceof Error && error.stack) {
             logger.error(error.stack)
@@ -40,8 +52,6 @@ export async function replyWithUserError(
             await interaction.reply(payload)
         }
     } catch (replyError) {
-        logger?.error(
-            replyError instanceof Error ? replyError.message : replyError,
-        )
+        logger?.error(formatError(replyError))
     }
 }

@@ -21,12 +21,10 @@ export class LeaderboardRoleService {
                 (roleId) =>
                     currentRoleIds.includes(roleId) && roleId !== target.roleId,
             )
-            .map(
-                (roleId): RoleSyncRemoval => ({
-                    roleId,
-                    reason: removeReason,
-                }),
-            )
+            .map((roleId): RoleSyncRemoval => ({
+                roleId,
+                reason: removeReason,
+            }))
 
         const addRoleId =
             target.roleId && !currentRoleIds.includes(target.roleId)

@@ -2,9 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 import { GuildMember, PermissionFlagsBits, Role } from "discord.js"
 import { LeaderboardService } from "../leaderboard.service.js"
 
-type RoleManageCheck =
-    | { allowed: true }
-    | { allowed: false; reason: string }
+type RoleManageCheck = { allowed: true } | { allowed: false; reason: string }
 
 @Injectable()
 export class LeaderboardDiscordRoles {

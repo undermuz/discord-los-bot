@@ -41,6 +41,10 @@ export class DiscordService
     private loggedIn = false
     readonly client: Client
 
+    get isLoggedIn(): boolean {
+        return this.loggedIn
+    }
+
     constructor(
         private readonly configService: ConfigService,
         @Inject(DISCORD_AUTO_LOGIN) autoLogin: boolean = true,

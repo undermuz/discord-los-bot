@@ -50,7 +50,9 @@ describe("DiscordService", () => {
 
         await vi.waitFor(() => {
             expect(interaction.reply).toHaveBeenCalledWith(
-                expect.objectContaining({ content: DISCORD_USER_ERROR_MESSAGE }),
+                expect.objectContaining({
+                    content: DISCORD_USER_ERROR_MESSAGE,
+                }),
             )
         })
     })
@@ -72,7 +74,9 @@ describe("DiscordService", () => {
 
         await vi.waitFor(() => {
             expect(interaction.followUp).toHaveBeenCalledWith(
-                expect.objectContaining({ content: DISCORD_USER_ERROR_MESSAGE }),
+                expect.objectContaining({
+                    content: DISCORD_USER_ERROR_MESSAGE,
+                }),
             )
         })
     })

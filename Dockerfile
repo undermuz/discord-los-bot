@@ -8,13 +8,14 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN corepack enable \
+    && pnpm install --frozen-lockfile
 
 COPY . .
 RUN mkdir -p data \
-    && npm run build \
-    && npm prune --omit=dev
+    && pnpm run build \
+    && pnpm prune --prod
 
 FROM node:22-bookworm-slim AS runner
 
@@ -37,7 +38,10 @@ RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
     && chmod +x /usr/local/bin/docker-entrypoint.sh
 COPY package.json ./
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.HEALTH_PORT || 3000) + '/health').then((r) => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+
 VOLUME ["/app/data"]
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["node", "dist/src/main.js"]
+CMD ["node", "dist/main.js"]

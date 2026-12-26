@@ -1,98 +1,164 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# discord-los-bot
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Discord-бот: онбординг (эмодзи → роль), `/roll`, `/rolls`, `/roll-channel`,
+рейтинговые матчи (Bo1–Bo5, тиры, топ). NestJS 11, TypeScript, SQLite,
+discord.js v14, Vitest.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+## Локальная разработка
 
 ```bash
-$ npm install
+pnpm install
+cp .env.example .env
+pnpm run start:dev
+pnpm run test
+pnpm run lint
+task deploy:discord-commands
 ```
 
-## Compile and run the project
+## Архитектура
+
+Feature-based layout:
+
+```
+src/
+  modules/<feature>/     # бизнес-логика + feature-модуль
+    *.service.ts         # доменные сервисы (без discord.js)
+    discord/             # Discord-адаптеры: команды, gateway, presenter
+  platforms/
+    discord/             # общий Discord-клиент и маршрутизация команд
+    telegram/            # Telegram-сервис (заглушка)
+  database/
+    entities/            # TypeORM-сущности
+    migrations/          # миграции (migrationsRun: true, synchronize: false)
+  config/                # конфигурация Nest
+scripts/
+  deploy-discord-commands.ts   # регистрация slash-команд в Discord API
+```
+
+Доменная логика живёт в `modules/<feature>/*.service.ts`,
+Discord UI — в `modules/<feature>/discord/` (parse → service → present).
+Новая slash-команда требует и регистрацию хендлера
+(`*.discord.commands.ts`, `onModuleInit`), и определение в
+`scripts/deploy-discord-commands.ts`, затем `task deploy:discord-commands`.
+Импорты — ESM + NodeNext: относительные пути с расширением `.js`.
+
+### Модули
+
+| Модуль | Назначение |
+|--------|------------|
+| `onboarding` | Правила эмодзи → роль, обработчики реакций |
+| `rolling` | `/roll`, `/rolls`, `/roll-channel` |
+| `leaderboard` | Рейтинговые матчи Bo1–Bo5 с раундами, тиры, топ, админ-настройка |
+
+## Переменные окружения
+
+Копировать из `.env.example`:
+
+| Переменная | Назначение |
+|------------|------------|
+| `DISCORD_TOKEN` | Токен бота |
+| `DISCORD_APP_ID` или `APP_ID` | Application ID для регистрации slash-команд |
+| `DB_PATH` | Путь к SQLite (по умолчанию `./data/bot.sqlite`) |
+| `TELEGRAM_BOT_TOKEN` | Опционально; пустой — Telegram отключён |
+| `SPECIAL_USERNAMES`, `SPECIAL_FLAGS` | Пасхалки модуля rolling |
+
+## Настройка Discord-бота
+
+1. В Developer Portal включить **Server Members Intent**.
+2. Роль бота должна быть **выше** управляемых рейтинговых ролей
+   и иметь разрешение **Manage Roles**.
+
+## Leaderboard
+
+- Серия матча — `RatingMatch` + дочерние `RatingMatchRound`
+  (карта и победитель раунда в каждой строке).
+- Результат серии вычисляется `LeaderboardSeriesService` —
+  победителя/проигравшего из Discord для многораундовых форматов
+  не принимать.
+- Рейтинг применяется один раз за верифицированную серию
+  через `LeaderboardRatingService` (пока заглушка ±1).
+- Верификация — реакция на сообщение о матче
+  (`GuildMessageReactions` + partials).
+
+## Добавление нового модуля
+
+1. `src/modules/<name>/` — сервис, модуль, типы.
+2. `discord/<name>.discord.commands.ts` (+ gateway/presenter при необходимости).
+3. Зарегистрировать модуль в `src/app.module.ts`.
+4. При необходимости — сущности и миграция.
+5. Vitest-спецификации для сервисов и Discord-адаптеров.
+6. Slash-команды — в deploy-скрипт и `task deploy:discord-commands`.
+
+## Развёртывание
+
+Локально: `test → lint → docker build → smoke → docker save → scp`.
+На сервере: `docker load → docker compose up -d --no-build --pull never`.
+Требуются Docker + Compose v2 на сервере и go-task локально.
+
+### Настройки
+
+Создать `.deploy.env` (в `.gitignore`):
+
+```ini
+DEPLOY_HOST=your-host
+DEPLOY_USER=your-user
+DEPLOY_REMOTE_DIR=/path/to/discord-los-bot
+```
+
+`DEPLOY_HOST` — `Host`-алиас из `~/.ssh/config` или hostname.
+
+### Ключ
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+task keygen
+ssh-copy-id -i .deploy/id_ed25519_deploy.pub "$DEPLOY_USER@$DEPLOY_HOST"
 ```
 
-## Run tests
+### Подготовка сервера
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+sudo usermod -aG docker "$DEPLOY_USER"   # затем перелогиниться
+mkdir -p "$DEPLOY_REMOTE_DIR/data"
 ```
 
-## Deployment
+Создать `.env` на сервере по образцу `.env.example`
+(`DB_PATH=/app/data/bot.sqlite`).
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+### Деплой
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+task deploy
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Шаги: `preflight → test → lint → build → smoke → save → upload → upload:assets → remote`.
 
-## Resources
+### Структура на сервере
 
-Check out a few resources that may come in handy when working with NestJS:
+После деплоя в `$DEPLOY_REMOTE_DIR`:
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+```
+$DEPLOY_REMOTE_DIR/
+├── .env                    # создаётся вручную, деплой его не трогает
+├── docker-compose.prod.yml # загружается при каждом деплое
+├── artifacts/              # пустая: tar удаляется после docker load
+├── deploy/
+│   └── remote-deploy.sh    # загружается при каждом деплое
+└── data/
+    └── bot.sqlite          # создаёт контейнер (volume ./data:/app/data)
+```
 
-## Support
+Исходники, `Dockerfile` и `.deploy/` на сервер не попадают.
+`data/heroes.json` и `data/maps.json` загружаются в `deploy`
+(только если изменились — по checksum go-task) или отдельно
+через `task upload:assets`.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+### Прочее
 
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+```bash
+task verify       # локально: build → save → docker load → inspect → smoke
+task smoke        # смоук-тест образа: загрузка dist/app.module.js в контейнере
+task clean        # удалить artifacts/*.tar*
+task download:db  # скачать серверный bot.sqlite в data/<host>_bot.sqlite
+task upload:db    # загрузить data/<host>_bot.sqlite (спрашивает подтверждение)
+task upload:assets  # загрузить data/heroes.json и data/maps.json
+```

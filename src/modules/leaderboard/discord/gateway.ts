@@ -263,10 +263,7 @@ export function normalizeEmoji(
         return null
     }
 
-    let normalized = emoji.replace(
-        /[\u{1F3FB}-\u{1F3FF}]/gu,
-        "",
-    )
+    let normalized = emoji.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "")
 
     if (!normalized.includes("\u200d")) {
         normalized = normalized.replace(/\uFE0F/g, "")

@@ -14,8 +14,8 @@ import { SeriesLength, type SeriesScore } from "../src/modules/leaderboard/types
 /**
  * Prints the rating formula for one match the same way finalizeMatch applies it.
  *
- *   npm run explain:match 90
- *   npm run explain:match 90 ./data/vps2_bot.sqlite
+ *   task explain:match -- 90
+ *   task explain:match -- 90 ./data/<host>_bot.sqlite
  */
 
 const WIN_STREAK_K1_THRESHOLD = 3
@@ -140,7 +140,7 @@ function parseArgs(argv: string[]): CliOptions {
 
     if (matchId === null) {
         throw new Error(
-            "Использование: npm run explain:match <matchId> [path/to/bot.sqlite]",
+            "Использование: task explain:match -- <matchId> [path/to/bot.sqlite]",
         )
     }
 
