@@ -9,12 +9,14 @@ import {
 import {
     DEFAULT_TIER_DEFINITIONS,
     duelUsesPerRoundFirstPlayer,
+    FixedRegistrationCommand,
     fixedRegistrationCommands,
     formatTeamSize,
     LEADERBOARD_TOP_SIZES,
     MATCH_FORMATS,
     SeriesLength,
     seriesRoundCount,
+    UM_1X1_ALIAS,
     universalMatchFormats,
     universalMatchSeries,
 } from "../src/modules/leaderboard/types"
@@ -181,76 +183,82 @@ function addTeamRoundOptions(
     }
 }
 
-function buildFixedRegistrationCommands(): SlashCommandBuilder[] {
-    return fixedRegistrationCommands().map((spec) => {
-        const roundCount = seriesRoundCount(spec.seriesLength)
-        const playerOneMovesFirst = spec.seriesLength === SeriesLength.Bo1
-        const command = new SlashCommandBuilder()
-            .setName(spec.name)
-            .setDescription(
-                playerOneMovesFirst
-                    ? formatTeamSize(spec.format) === 2
-                        ? "Register a 2x2 Bo1 rating match. Team 1 player 1 moves first."
-                        : "Register a 1x1 Bo1 rating match. Player 1 moves first."
-                    : `Register a ${spec.format} ${spec.seriesLength} rating match`,
-            )
+function buildFixedRegistrationCommand(
+    spec: FixedRegistrationCommand,
+): SlashCommandBuilder {
+    const roundCount = seriesRoundCount(spec.seriesLength)
+    const playerOneMovesFirst = spec.seriesLength === SeriesLength.Bo1
+    const command = new SlashCommandBuilder()
+        .setName(spec.name)
+        .setDescription(
+            playerOneMovesFirst
+                ? formatTeamSize(spec.format) === 2
+                    ? "Register a 2x2 Bo1 rating match. Team 1 player 1 moves first."
+                    : "Register a 1x1 Bo1 rating match. Player 1 moves first."
+                : `Register a ${spec.format} ${spec.seriesLength} rating match`,
+        )
 
-        if (formatTeamSize(spec.format) === 2) {
-            command
-                .addUserOption((option) =>
-                    option
-                        .setName("team1_p1")
-                        .setDescription("Team 1 player 1 (moves first)")
-                        .setRequired(true),
-                )
-                .addUserOption((option) =>
-                    option
-                        .setName("team1_p2")
-                        .setDescription("Team 1 player 2")
-                        .setRequired(true),
-                )
-                .addUserOption((option) =>
-                    option
-                        .setName("team2_p1")
-                        .setDescription("Team 2 player 1")
-                        .setRequired(true),
-                )
-                .addUserOption((option) =>
-                    option
-                        .setName("team2_p2")
-                        .setDescription("Team 2 player 2")
-                        .setRequired(true),
-                )
-            addTeamRoundOptions(command, roundCount)
-            return command
-        }
-
-        const firstMoves: FirstMoveFields = playerOneMovesFirst
-            ? "none"
-            : duelUsesPerRoundFirstPlayer(roundCount, 2)
-              ? "per-round"
-              : "ordered"
-
+    if (formatTeamSize(spec.format) === 2) {
         command
             .addUserOption((option) =>
                 option
-                    .setName("player_1")
-                    .setDescription(
-                        playerOneMovesFirst
-                            ? "Player 1 (moves first)"
-                            : "First player",
-                    )
+                    .setName("team1_p1")
+                    .setDescription("Team 1 player 1 (moves first)")
                     .setRequired(true),
             )
             .addUserOption((option) =>
                 option
-                    .setName("player_2")
-                    .setDescription("Second player")
+                    .setName("team1_p2")
+                    .setDescription("Team 1 player 2")
                     .setRequired(true),
             )
-        addDuelRoundOptions(command, roundCount, firstMoves)
+            .addUserOption((option) =>
+                option
+                    .setName("team2_p1")
+                    .setDescription("Team 2 player 1")
+                    .setRequired(true),
+            )
+            .addUserOption((option) =>
+                option
+                    .setName("team2_p2")
+                    .setDescription("Team 2 player 2")
+                    .setRequired(true),
+            )
+        addTeamRoundOptions(command, roundCount)
         return command
-    })
+    }
+
+    const firstMoves: FirstMoveFields = playerOneMovesFirst
+        ? "none"
+        : duelUsesPerRoundFirstPlayer(roundCount, 2)
+          ? "per-round"
+          : "ordered"
+
+    command
+        .addUserOption((option) =>
+            option
+                .setName("player_1")
+                .setDescription(
+                    playerOneMovesFirst
+                        ? "Player 1 (moves first)"
+                        : "First player",
+                )
+                .setRequired(true),
+        )
+        .addUserOption((option) =>
+            option
+                .setName("player_2")
+                .setDescription("Second player")
+                .setRequired(true),
+        )
+    addDuelRoundOptions(command, roundCount, firstMoves)
+    return command
+}
+
+function buildFixedRegistrationCommands(): SlashCommandBuilder[] {
+    return [...fixedRegistrationCommands(), UM_1X1_ALIAS].map(
+        buildFixedRegistrationCommand,
+    )
 }
 
 const commands = [
@@ -362,36 +370,6 @@ const commands = [
 
         return newRatingMatchCmd
     })(),
-    new SlashCommandBuilder()
-        .setName("um-1x1")
-        .setDescription(
-            "Register a LosEnduranceAutumn2026 rating match. p1 moves first.",
-        )
-        .addUserOption((option) =>
-            option
-                .setName("p1")
-                .setDescription("First player (moves first)")
-                .setRequired(true),
-        )
-        .addUserOption((option) =>
-            option
-                .setName("p2")
-                .setDescription("Second player")
-                .setRequired(true),
-        )
-        .addUserOption((option) =>
-            option
-                .setName("winner")
-                .setDescription("Match winner")
-                .setRequired(true),
-        )
-        .addStringOption((option) =>
-            option
-                .setName("map")
-                .setDescription("Map name")
-                .setRequired(true)
-                .setAutocomplete(true),
-        ),
     ...buildFixedRegistrationCommands(),
     (() => {
         const setupFormats = new SlashCommandBuilder()

@@ -200,7 +200,7 @@ describe("LeaderboardDiscordCommands", () => {
         expect(interaction.reply).toHaveBeenCalled()
     })
 
-    it("registers a LosEnduranceAutumn2026 match from um-1x1", async () => {
+    it("registers a 1x1 Bo1 match from um-1x1 as an alias of um-1x1-bo1", async () => {
         const playerOne = createMockUser({ id: "w1" })
         const playerTwo = createMockUser({ id: "l1" })
         const send = vi.fn().mockResolvedValue({
@@ -211,10 +211,12 @@ describe("LeaderboardDiscordCommands", () => {
         const interaction = createMockChatInputInteraction(
             "um-1x1",
             {
-                p1: playerOne,
-                p2: playerTwo,
-                winner: playerOne,
-                map: "McMinnville OR",
+                player_1: playerOne,
+                player_2: playerTwo,
+                map_1: "McMinnville OR",
+                round_1_winner: playerOne,
+                p1_hero_1: "Achilles",
+                p2_hero_1: "Alice",
             },
             {
                 user: playerOne,
@@ -231,21 +233,19 @@ describe("LeaderboardDiscordCommands", () => {
 
         expect(leaderboardService.registerMatch).toHaveBeenCalledWith(
             expect.objectContaining({
-                format: MatchFormat.LosEnduranceAutumn2026,
+                format: MatchFormat.OneVsOne,
                 seriesLength: SeriesLength.Bo1,
                 playerOneUserId: "w1",
                 playerTwoUserId: "l1",
                 rounds: [
-                    {
+                    expect.objectContaining({
                         roundNumber: 1,
                         winnerUserId: "w1",
                         mapName: "McMinnville OR",
-                        playerOneHeroName: "",
-                        playerTwoHeroName: "",
-                        playerOnePartnerHeroName: "",
-                        playerTwoPartnerHeroName: "",
+                        playerOneHeroName: "Achilles",
+                        playerTwoHeroName: "Alice",
                         firstPlayerUserId: "w1",
-                    },
+                    }),
                 ],
             }),
         )

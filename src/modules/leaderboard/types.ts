@@ -110,6 +110,13 @@ export function fixedRegistrationCommands(): FixedRegistrationCommand[] {
     return commands
 }
 
+// `um-1x1` — алиас команды `um-1x1-bo1`
+export const UM_1X1_ALIAS: FixedRegistrationCommand = {
+    name: "um-1x1",
+    format: MatchFormat.OneVsOne,
+    seriesLength: SeriesLength.Bo1,
+}
+
 export function seriesRoundCount(seriesLength: SeriesLength): number {
     switch (seriesLength) {
         case SeriesLength.Bo1:

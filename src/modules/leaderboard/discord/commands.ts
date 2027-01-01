@@ -22,6 +22,7 @@ import {
     RegisterMatchRoundDto,
     SeriesLength,
     seriesRoundCount,
+    UM_1X1_ALIAS,
     universalMatchFormats,
     universalMatchSeries,
 } from "../types.js"
@@ -51,10 +52,7 @@ export class LeaderboardDiscordCommands implements OnModuleInit {
         this.discordService.registerCommand("new-rating-match", (interaction) =>
             this.commandNewRatingMatch(interaction),
         )
-        this.discordService.registerCommand("um-1x1", (interaction) =>
-            this.commandUm1x1(interaction),
-        )
-        for (const spec of fixedRegistrationCommands()) {
+        for (const spec of [...fixedRegistrationCommands(), UM_1X1_ALIAS]) {
             this.discordService.registerCommand(spec.name, (interaction) =>
                 this.commandFixedRegistration(interaction, spec),
             )
@@ -65,9 +63,6 @@ export class LeaderboardDiscordCommands implements OnModuleInit {
         this.discordService.registerAutocomplete(
             "new-rating-match",
             (interaction) => this.autocompleteMatchFields(interaction),
-        )
-        this.discordService.registerAutocomplete("um-1x1", (interaction) =>
-            this.autocompleteMatchFields(interaction),
         )
         this.discordService.registerCommand("leaderboard", (interaction) =>
             this.commandGetPlayerRating(interaction),
@@ -174,47 +169,6 @@ export class LeaderboardDiscordCommands implements OnModuleInit {
                 context: "new-rating-match",
             })
         }
-    }
-
-    private async commandUm1x1(
-        interaction: ChatInputCommandInteraction,
-    ): Promise<void> {
-        const { guild, channel, options } = interaction
-
-        if (!guild || !channel?.isTextBased()) {
-            await interaction.reply({
-                content: "This command can only be used in a text channel",
-                ephemeral: true,
-            })
-            return
-        }
-
-        const playerOne = options.getUser("p1", true)
-        const playerTwo = options.getUser("p2", true)
-        const winner = options.getUser("winner", true)
-        const mapName = options.getString("map", true)
-
-        await this.postRegisteredMatch(interaction, {
-            format: MatchFormat.LosEnduranceAutumn2026,
-            seriesLength: SeriesLength.Bo1,
-            playerOneUserId: playerOne.id,
-            playerOnePartnerUserId: null,
-            playerTwoUserId: playerTwo.id,
-            playerTwoPartnerUserId: null,
-            rounds: [
-                {
-                    roundNumber: 1,
-                    winnerUserId: winner.id,
-                    mapName,
-                    playerOneHeroName: "",
-                    playerTwoHeroName: "",
-                    playerOnePartnerHeroName: "",
-                    playerTwoPartnerHeroName: "",
-                    firstPlayerUserId: playerOne.id,
-                },
-            ],
-            context: "um-1x1",
-        })
     }
 
     private async commandFixedRegistration(
